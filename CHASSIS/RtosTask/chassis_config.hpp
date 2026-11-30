@@ -27,7 +27,7 @@ struct ChassisConfig
         } switches{};
     } input{};
 
-    // 底盘平移、旋转及轮端转速上限。
+    // 手动模式的平移和旋转速度上限，以及各模式共用的轮端转速上限。
     struct Limits
     {
         float max_planar_speed_mps{3.0f};

@@ -13,7 +13,7 @@ ChassisCtrl::ChassisCtrl()
 }
 
 /**
- * @brief 绑定四轮反馈与指令，配置功率限制、轮速 PID 和前馈速度规划。
+ * @brief 绑定四轮反馈与指令，配置功率限制和轮速 PID。
  * @return 初始化成功返回 true，已启用的功率限制配置无效时返回 false。
  */
 bool ChassisCtrl::Init()
@@ -44,10 +44,6 @@ bool ChassisCtrl::Init()
         wheel_[i].pid.set_config(WHEEL_PID_DEFAULT);
     }
 
-    planner_vx_.configure(make_linear_planner_config());
-    planner_vy_.configure(make_linear_planner_config());
-    planner_wz_.configure(make_angular_planner_config());
-
     reset_control();
     mode_fsm_.init(OnmiChassisMode::STOP, Sentry::Time::now_ms());
 
@@ -62,12 +58,17 @@ void ChassisCtrl::Update()
     const auto in = readInputs();
 
     mode_fsm_.update(select_mode(in.remote), in.nowMs);
+    const auto mode = mode_fsm_.state();
     if (mode_fsm_.changed())
     {
+        const bool limit_body_speed = mode != OnmiChassisMode::AUTO;
+        const auto linear_config = make_linear_planner_config(limit_body_speed);
+        planner_vx_.configure(linear_config);
+        planner_vy_.configure(linear_config);
+        planner_wz_.configure(make_angular_planner_config(limit_body_speed));
         reset_control();
     }
 
-    const auto mode = mode_fsm_.state();
     if (mode == OnmiChassisMode::STOP || mode == OnmiChassisMode::COUNT)
     {
         stop_all();
@@ -134,13 +135,17 @@ void ChassisCtrl::run_motion_command(OnmiChassisMode mode,
                                     const App::Chassis::ChassisMotionCommand &command,
                                     const Sentry::MotorFeedback (&feedback)[WHEEL_COUNT])
 {
-    float vx = Sentry::Utils::clamp(command.vx_mps, -chassis_cfg::chassis.limits.max_planar_speed_mps,
-                                    chassis_cfg::chassis.limits.max_planar_speed_mps);
-    float vy = Sentry::Utils::clamp(command.vy_mps, -chassis_cfg::chassis.limits.max_planar_speed_mps,
-                                    chassis_cfg::chassis.limits.max_planar_speed_mps);
-    float wz = Sentry::Utils::clamp(command.wz_radps, -chassis_cfg::chassis.limits.max_angular_speed_radps,
-                                    chassis_cfg::chassis.limits.max_angular_speed_radps);
-    Sentry::Utils::normalize_planar_speed(vx, vy, chassis_cfg::chassis.limits.max_planar_speed_mps);
+    float vx = command.vx_mps;
+    float vy = command.vy_mps;
+    float wz = command.wz_radps;
+    if (mode != OnmiChassisMode::AUTO)
+    {
+        const auto &limits = chassis_cfg::chassis.limits;
+        vx = Sentry::Utils::clamp(vx, -limits.max_planar_speed_mps, limits.max_planar_speed_mps);
+        vy = Sentry::Utils::clamp(vy, -limits.max_planar_speed_mps, limits.max_planar_speed_mps);
+        wz = Sentry::Utils::clamp(wz, -limits.max_angular_speed_radps, limits.max_angular_speed_radps);
+        Sentry::Utils::normalize_planar_speed(vx, vy, limits.max_planar_speed_mps);
+    }
 
     if ((mode == OnmiChassisMode::FOLLOW || mode == OnmiChassisMode::NO_FOLLOW) &&
         command.source == App::Chassis::ChassisMotionSource::Manual &&
@@ -201,8 +206,16 @@ void ChassisCtrl::apply_manual_translation(float &vx, float &vy)
 void ChassisCtrl::calculate_wheel_targets(float &vx, float &vy, float &wz,
                                          float (&wheel_radps)[WHEEL_COUNT])
 {
+    // 极大的有限指令先按 2 的幂缩小，避免逆解溢出。轮速限幅计入同一倍率。
+    constexpr float overflow_scale = 0x1p64f;
+    const float peak_command = std::fmax(std::fabs(vx), std::fmax(std::fabs(vy), std::fabs(wz)));
+    const float input_scale = peak_command > overflow_scale ? overflow_scale : 1.0f;
+    const float inverse_input_scale = 1.0f / input_scale;
+    const float scaled_vx = vx * inverse_input_scale;
+    const float scaled_vy = vy * inverse_input_scale;
+    const float scaled_wz = wz * inverse_input_scale;
     ALG::Omni::WheelOutput output[WHEEL_COUNT]{};
-    kinematics_.inverse_kinematics(vx, vy, wz, output);
+    kinematics_.inverse_kinematics(scaled_vx, scaled_vy, scaled_wz, output);
 
     float max_abs_ref = 0.0f;
     for (std::uint8_t i = 0U; i < WHEEL_COUNT; ++i)
@@ -214,16 +227,20 @@ void ChassisCtrl::calculate_wheel_targets(float &vx, float &vy, float &wz,
     }
     const float max_wheel_speed_radps =
         chassis_cfg::chassis.limits.max_wheel_speed_rpm * Sentry::Utils::Constants::RPM_TO_RAD_PER_SEC;
-    if (max_wheel_speed_radps > 0.0f && max_abs_ref > max_wheel_speed_radps)
+    float wheel_scale = input_scale;
+    if (max_wheel_speed_radps > 0.0f && max_abs_ref > max_wheel_speed_radps * inverse_input_scale)
     {
-        const float scale = max_wheel_speed_radps / max_abs_ref;
-        for (std::uint8_t i = 0U; i < WHEEL_COUNT; ++i)
+        wheel_scale = max_wheel_speed_radps / max_abs_ref;
+        vx = scaled_vx * wheel_scale;
+        vy = scaled_vy * wheel_scale;
+        wz = scaled_wz * wheel_scale;
+    }
+    if (wheel_scale != 1.0f)
+    {
+        for (float &speed : wheel_radps)
         {
-            wheel_radps[i] *= scale;
+            speed *= wheel_scale;
         }
-        vx *= scale;
-        vy *= scale;
-        wz *= scale;
     }
 }
 
@@ -406,12 +423,13 @@ ALG::Omni::Omni_ID ChassisCtrl::make_dynamics()
 
 /**
  * @brief 生成 X、Y 方向共用的平移速度规划参数。
+ * @param limit_body_speed 是否启用手动模式的机体速度上限。
  * @return 平移速度、加速度、减速度及加加速度限制。
  */
-ALG::Omni::SCurveVelocityPlanning::Config ChassisCtrl::make_linear_planner_config()
+ALG::Omni::SCurveVelocityPlanning::Config ChassisCtrl::make_linear_planner_config(bool limit_body_speed)
 {
     ALG::Omni::SCurveVelocityPlanning::Config config{};
-    config.max_speed = chassis_cfg::chassis.limits.max_planar_speed_mps;
+    config.max_speed = limit_body_speed ? chassis_cfg::chassis.limits.max_planar_speed_mps : 0.0f;
     config.max_accel = chassis_cfg::chassis.force_ff.linear.max_accel_mps2;
     config.max_decel = chassis_cfg::chassis.force_ff.linear.max_decel_mps2;
     config.max_jerk = chassis_cfg::chassis.force_ff.linear.max_jerk_mps3;
@@ -420,12 +438,13 @@ ALG::Omni::SCurveVelocityPlanning::Config ChassisCtrl::make_linear_planner_confi
 
 /**
  * @brief 生成绕 Z 轴转动的速度规划参数。
+ * @param limit_body_speed 是否启用手动模式的机体角速度上限。
  * @return 角速度、角加速度、角减速度及角加加速度限制。
  */
-ALG::Omni::SCurveVelocityPlanning::Config ChassisCtrl::make_angular_planner_config()
+ALG::Omni::SCurveVelocityPlanning::Config ChassisCtrl::make_angular_planner_config(bool limit_body_speed)
 {
     ALG::Omni::SCurveVelocityPlanning::Config config{};
-    config.max_speed = chassis_cfg::chassis.limits.max_angular_speed_radps;
+    config.max_speed = limit_body_speed ? chassis_cfg::chassis.limits.max_angular_speed_radps : 0.0f;
     config.max_accel = chassis_cfg::chassis.force_ff.angular.max_accel_radps2;
     config.max_decel = chassis_cfg::chassis.force_ff.angular.max_decel_radps2;
     config.max_jerk = chassis_cfg::chassis.force_ff.angular.max_jerk_radps3;

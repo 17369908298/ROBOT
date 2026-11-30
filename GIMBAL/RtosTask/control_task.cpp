@@ -11,7 +11,7 @@ ShooterCtrl shooter;
 Sentry::Snapshot<App::Onmi::GimbalMotionStatus> App::Onmi::gimbalMotionStatus;
 Sentry::Snapshot<App::Onmi::VisionTrackingStatus> App::Onmi::visionTrackingStatus;
 
-// VOFA：UART8/115200/JustFloat；0、2、4 档 200 Hz，其余 50 Hz。
+// VOFA：UART8/115200/JustFloat；0、4 档 200 Hz，2 档 100 Hz，其余 50 Hz。
 // profile：0 拨盘、1 摩擦轮、2 云台、3 完整数据、4 位置跟踪门控。
 volatile uint32_t vofa_profile = 2;
 volatile bool vofa_enable = true;
@@ -40,8 +40,11 @@ extern "C" void control_task(void *)
         gimbal.Update();
         shooter.Update();
         const uint32_t profile = vofa_profile;
-        // 云台档 12 通道，含帧尾共 52 字节，在 115200/8N1 下约需 4.51 ms。
-        const uint32_t vofa_period_ms = (profile == 0U || profile == 2U || profile == 4U) ? 5U : 20U;
+        uint32_t vofa_period_ms = 20U;
+        if (profile == 0U || profile == 4U)
+            vofa_period_ms = 5U;
+        else if (profile == 2U)
+            vofa_period_ms = 10U;
         if (vofa_enable && now - vofa_tick >= vofa_period_ms)
         {
             float values[29]{};

@@ -146,12 +146,13 @@ void ChassisCmd::Update()
     }
 
     const bool limited =
-        !std::isfinite(command.vx_mps) || !std::isfinite(command.vy_mps) ||
-        !std::isfinite(command.wz_radps) ||
-        std::fabs(command.vx_mps) > chassis_cfg::chassis.limits.max_planar_speed_mps ||
-        std::fabs(command.vy_mps) > chassis_cfg::chassis.limits.max_planar_speed_mps ||
-        std::hypot(command.vx_mps, command.vy_mps) > chassis_cfg::chassis.limits.max_planar_speed_mps ||
-        std::fabs(command.wz_radps) > chassis_cfg::chassis.limits.max_angular_speed_radps;
+        command.source == App::Chassis::ChassisMotionSource::Manual &&
+        (!std::isfinite(command.vx_mps) || !std::isfinite(command.vy_mps) ||
+         !std::isfinite(command.wz_radps) ||
+         std::fabs(command.vx_mps) > chassis_cfg::chassis.limits.max_planar_speed_mps ||
+         std::fabs(command.vy_mps) > chassis_cfg::chassis.limits.max_planar_speed_mps ||
+         std::hypot(command.vx_mps, command.vy_mps) > chassis_cfg::chassis.limits.max_planar_speed_mps ||
+         std::fabs(command.wz_radps) > chassis_cfg::chassis.limits.max_angular_speed_radps);
 
     if (gimbal_switch_lock)
     {

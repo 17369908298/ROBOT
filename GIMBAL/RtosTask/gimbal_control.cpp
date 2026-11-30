@@ -440,15 +440,18 @@ void GimbalCtrl::Update()
 
     const bool vis_locked_raw = vis_lock_active(in.vision);
     const bool vis_locked = update_vis_mode_debounce(vis_locked_raw, in.nowMs);
+    const auto &switches = cfg::gimbal.input.switches;
     const bool auto_switch_selected =
-        switch_selected(state_.s1, state_.s2, cfg::gimbal.input.switches.auto_s1, cfg::gimbal.input.switches.auto_s2);
+        switch_selected(state_.s1, state_.s2, switches.auto_s1, switches.auto_s2);
+    const bool vis_switch_selected =
+        auto_switch_selected || switches.manual_drive_vision_selected(state_.s1, state_.s2);
     const bool tf_requested = state_.request.update(
-        switch_selected(state_.s1, state_.s2, cfg::gimbal.input.switches.tf_s1, cfg::gimbal.input.switches.tf_s2),
+        switch_selected(state_.s1, state_.s2, switches.tf_s1, switches.tf_s2),
         auto_switch_selected && remote_allows_enable(in.remote),
         in.host.is_online(SAFETY_HOST_TIMEOUT_MS), in.host.gimbal_mode);
     const bool vis_was_active = state_.fsm.state() == OnmiGimbalMode::VISION;
     bool vis_mode_request_locked = vis_locked;
-    if (vis_was_active && auto_switch_selected)
+    if (vis_was_active && vis_switch_selected)
     {
         if (vis_locked)
         {
@@ -482,8 +485,9 @@ void GimbalCtrl::Update()
     }
 
     state_.fsm.update(select_mode(in.remote, state_.main_imu_online, state_.base_imu_online,
-                                  state_.motors_ready, state_.fb_stale, vis_mode_request_locked,
-                                  tf_requested, tf_.fsm.owns_control(), sentry_roll_angle_in_range()),
+                                  state_.motors_ready, state_.fb_stale, vis_switch_selected && vis_mode_request_locked,
+                                  tf_requested, tf_.fsm.owns_control(),
+                                  auto_switch_selected && sentry_roll_angle_in_range()),
                       in.nowMs);
     const bool mode_switched = state_.fsm.changed();
     const OnmiGimbalMode previous_mode = state_.fsm.previous_state();
@@ -841,8 +845,8 @@ bool GimbalCtrl::sentry_roll_angle_in_range() const
 
 OnmiGimbalMode GimbalCtrl::select_mode(const Sentry::RemoteData &remote, bool main_imu_online,
                                        bool base_imu_online, bool motors_ready, bool fb_stale,
-                                       bool vis_ref_locked, bool tf_requested,
-                                       bool tf_control_active, bool sentry_roll_ready)
+                                        bool vision_requested, bool tf_requested,
+                                        bool tf_control_active, bool sentry_requested)
 {
     const std::uint8_t s1 = dt7_switch(remote, DT7_CH_S1);
     const std::uint8_t s2 = dt7_switch(remote, DT7_CH_S2);
@@ -865,26 +869,11 @@ OnmiGimbalMode GimbalCtrl::select_mode(const Sentry::RemoteData &remote, bool ma
         return OnmiGimbalMode::TRANSFORM;
     }
 
-    const auto select_auto = [&]()
+    if (vision_requested)
     {
-        if (!switch_selected(s1, s2, cfg::gimbal.input.switches.auto_s1, cfg::gimbal.input.switches.auto_s2))
-        {
-            return OnmiGimbalMode::MANUAL;
-        }
-        if (vis_ref_locked)
-        {
-            return OnmiGimbalMode::VISION;
-        }
-        return sentry_roll_ready ? OnmiGimbalMode::SENTRY : OnmiGimbalMode::MANUAL;
-    };
-
-    if (tf_control_active)
-    {
-
-        return select_auto();
+        return OnmiGimbalMode::VISION;
     }
-
-    return select_auto();
+    return sentry_requested ? OnmiGimbalMode::SENTRY : OnmiGimbalMode::MANUAL;
 }
 
 bool GimbalCtrl::system_safe_for_external_output(const Sentry::RemoteData &remote,

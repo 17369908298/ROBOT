@@ -86,8 +86,8 @@ class ChassisCtrl
     ALG::Omni::SCurveVelocityPlanning planner_wz_{};
 
     static ALG::Omni::Omni_ID make_dynamics();
-    static ALG::Omni::SCurveVelocityPlanning::Config make_linear_planner_config();
-    static ALG::Omni::SCurveVelocityPlanning::Config make_angular_planner_config();
+    static ALG::Omni::SCurveVelocityPlanning::Config make_linear_planner_config(bool limit_body_speed);
+    static ALG::Omni::SCurveVelocityPlanning::Config make_angular_planner_config(bool limit_body_speed);
     static bool force_ff_config_valid();
     static bool power_control_config_valid();
     static float torque_to_raw_unclamped(float torque_nm);

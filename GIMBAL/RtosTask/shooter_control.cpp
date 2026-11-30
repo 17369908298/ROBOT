@@ -322,7 +322,9 @@ OnmiShooterMode ShooterCtrl::select_mode(const Sentry::RemoteData &remote)
     {
         return OnmiShooterMode::CONTINUOUS;
     }
-    if (s1 == ShooterRuntime::shooter.input.switches.vis_s1 && s2 == ShooterRuntime::shooter.input.switches.vis_s2)
+    if ((s1 == ShooterRuntime::shooter.input.switches.vis_s1 &&
+         s2 == ShooterRuntime::shooter.input.switches.vis_s2) ||
+        cfg::gimbal.input.switches.manual_drive_vision_selected(s1, s2))
     {
         return OnmiShooterMode::VISION;
     }

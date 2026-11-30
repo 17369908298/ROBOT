@@ -21,8 +21,16 @@ struct GimbalConfig
             std::uint8_t disable_s2{2U};
             std::uint8_t auto_s1{3U};
             std::uint8_t auto_s2{3U};
+            std::uint8_t manual_drive_vision_s1{2U};
+            std::uint8_t manual_drive_vision_s2{1U};
             std::uint8_t tf_s1{1U};
             std::uint8_t tf_s2{1U};
+
+            // 云台跟踪和发射机构共用手动底盘视觉档位。
+            constexpr bool manual_drive_vision_selected(std::uint8_t s1, std::uint8_t s2) const
+            {
+                return s1 == manual_drive_vision_s1 && s2 == manual_drive_vision_s2;
+            }
         } switches{};
         std::uint8_t base_imu_yaw_axis{2U};
     } input{};

@@ -352,8 +352,8 @@ class GimbalCtrl
     bool sentry_roll_angle_in_range() const;
     static OnmiGimbalMode select_mode(const Sentry::RemoteData &remote, bool main_imu_online,
                                       bool base_imu_online, bool motors_ready, bool fb_stale,
-                                      bool vis_ref_locked, bool tf_requested,
-                                      bool tf_control_active, bool sentry_roll_ready);
+                                      bool vision_requested, bool tf_requested,
+                                      bool tf_control_active, bool sentry_requested);
     static bool system_safe_for_external_output(const Sentry::RemoteData &remote,
                                                 bool main_imu_online, bool base_imu_online,
                                                 bool motors_ready, bool fb_stale);
