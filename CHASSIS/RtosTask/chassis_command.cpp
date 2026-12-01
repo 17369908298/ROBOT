@@ -54,18 +54,13 @@ bool ChassisCmd::Init()
 }
 
 /**
- * @brief 仲裁遥控和主机导航请求，处理云台运动锁并发布本周期底盘指令。
+ * @brief 仲裁遥控和主机导航请求并发布本周期底盘指令。
  */
-void ChassisCmd::Update()
+void ChassisCmd::Update(bool drive_initialized)
 {
     const auto in = readInputs();
 
     const bool host_request_fresh = in.host.is_online(chassis_cfg::chassis.timeouts.host_request_ms);
-
-    const bool gimbal_gate_fresh = in.gate.is_online(chassis_cfg::chassis.timeouts.gimbal_motion_gate_ms);
-    const bool gimbal_switch_lock = (gimbal_gate_fresh && in.gate.locks_chassis()) ||
-                                    (in.gate.timestamp != 0U && !gimbal_gate_fresh &&
-                                     in.gate.state != App::Chassis::GimbalMotionGateState::NORMAL);
 
     std::uint8_t flags = 0U;
     if (remote_connected(in.remote))
@@ -79,6 +74,10 @@ void ChassisCmd::Update()
 
     App::Chassis::ChassisMotionCommand command = make_stop(in.nowMs, flags);
     const Selection selection = select(in.remote);
+    const auto host_age = in.nowMs - in.host.timestamp;
+    const bool host_stopped = host_request_fresh && host_age < in.nowMs - task_changed_ms_ &&
+                              in.host.vx_mps == 0.0f && in.host.vy_mps == 0.0f && in.host.wz_radps == 0.0f;
+    update_match_task(in, drive_initialized && selection == Selection::Auto, host_stopped);
 
     switch (selection)
     {
@@ -86,8 +85,8 @@ void ChassisCmd::Update()
         command.flags |= App::Chassis::CHASSIS_CMD_NAVIGATION_SELECTED;
         command.source = App::Chassis::ChassisMotionSource::Navigation;
         follow_pid_.reset();
-        if (host_request_fresh && std::isfinite(in.host.vx_mps) && std::isfinite(in.host.vy_mps) &&
-            std::isfinite(in.host.wz_radps))
+        if (match_task_.navigation_allowed() && host_request_fresh && host_age < in.nowMs - task_changed_ms_ &&
+            std::isfinite(in.host.vx_mps) && std::isfinite(in.host.vy_mps) && std::isfinite(in.host.wz_radps))
         {
             command.vx_mps = in.host.vx_mps;
             command.vy_mps = in.host.vy_mps;
@@ -154,28 +153,52 @@ void ChassisCmd::Update()
          std::hypot(command.vx_mps, command.vy_mps) > chassis_cfg::chassis.limits.max_planar_speed_mps ||
          std::fabs(command.wz_radps) > chassis_cfg::chassis.limits.max_angular_speed_radps);
 
-    if (gimbal_switch_lock)
-    {
-        if (command.source == App::Chassis::ChassisMotionSource::Stop &&
-            remote_allows_enable(in.remote))
-        {
-            command.source = selection == Selection::Auto
-                                 ? App::Chassis::ChassisMotionSource::Navigation
-                                 : App::Chassis::ChassisMotionSource::Manual;
-        }
-        command.vx_mps = 0.0f;
-        command.vy_mps = 0.0f;
-        command.wz_radps = 0.0f;
-        command.flags |= App::Chassis::CHASSIS_CMD_GIMBAL_TRANSITION_LOCK;
-        follow_pid_.reset();
-    }
-
     if (limited)
     {
         command.flags |= App::Chassis::CHASSIS_CMD_VALUE_LIMITED;
     }
 
     sentry_data.motion_command.publish(command);
+}
+
+void ChassisCmd::update_match_task(const Inputs &in, bool drive_ready, bool host_stopped)
+{
+    const auto referee = sentry_data.referee_match.read();
+    const auto odometry = sentry_data.odometry.read();
+    const auto &timeouts = chassis_cfg::chassis.timeouts;
+    const auto previous_match = match_task_.match_state();
+    const bool playing = referee.phase == 4U;
+    const bool phase_fresh = Sentry::Time::fresh(referee.phase_timestamp, timeouts.referee_phase_ms);
+    // 首次确认存活使用本局开赛时或之后收到的血量。
+    const bool hp_fresh = Sentry::Time::fresh(referee.hp_timestamp, timeouts.referee_hp_ms) &&
+                         (previous_match != Sentry::MatchState::LIFE_CHECK ||
+                          referee.hp_timestamp - match_started_ms_ < 0x80000000U);
+    const bool supply_fresh = Sentry::Time::fresh(referee.supply_timestamp, timeouts.referee_supply_ms);
+    const bool odometry_ready = odometry.is_online() && odometry.is_valid();
+    Sentry::MatchInputs match{};
+    match.hp = referee.hp;
+    match.phase_fresh = phase_fresh;
+    match.hp_fresh = hp_fresh;
+    match.match_started = playing;
+    match.match_ended = !playing;
+    // 进入等待复活前已收到裁判 HP=0，后续赛中裁判正 HP 表明复活完成。
+    match.revive_confirmed = playing && referee.hp > 0U;
+    match.new_match = referee.phase < 4U;
+
+    Sentry::TaskInputs task{};
+    task.drive_ready = drive_ready && referee.drive_power_enabled;
+    task.require_supply_confirmation = chassis_cfg::chassis.match.require_supply_confirmation;
+    // 本次目标为己方补给区。裁判确认在区内、主机请求零速且底盘静止才算到达。
+    task.arrived_and_stopped = odometry_ready && supply_fresh && referee.in_supply_zone && host_stopped &&
+                               odometry.has_flag(App::Chassis::ODOM_STATIONARY_GATED);
+    task.left_supply_zone = supply_fresh && !referee.in_supply_zone;
+
+    match_task_.update(match, task);
+    if (previous_match == Sentry::MatchState::PREP && match_task_.match_state() == Sentry::MatchState::LIFE_CHECK)
+        match_started_ms_ = referee.phase_timestamp;
+    if (match_task_.task_changed())
+        task_changed_ms_ = in.nowMs;
+    sentry_data.match_task.publish({match_task_.task_state(), 1U, 0U, in.nowMs != 0U ? in.nowMs : UINT32_MAX});
 }
 
 /**
@@ -188,7 +211,7 @@ void ChassisCmd::Stop()
 }
 
 /**
- * @brief 读取生成底盘指令所需的时间、遥控器、主机请求及云台运动许可。
+ * @brief 读取生成底盘指令所需的时间、遥控器及主机请求。
  * @return 本周期的输入快照。
  */
 ChassisCmd::Inputs ChassisCmd::readInputs()
@@ -197,7 +220,6 @@ ChassisCmd::Inputs ChassisCmd::readInputs()
     in.nowMs = Sentry::Time::now_ms();
     in.remote = sentry_data.remote.read();
     in.host = sentry_data.host.read();
-    in.gate = sentry_data.motion_gate.read();
     return in;
 }
 

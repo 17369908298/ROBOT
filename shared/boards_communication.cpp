@@ -5,9 +5,11 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include <cstring>
+#ifdef SENTRY_GIMBAL
+#include "communication/host_communication.hpp"
+#endif
 
 #ifdef SENTRY_CHASSIS
-#include "RtosTask/chassis_config.hpp"
 #include "dt7_snapshot.hpp"
 #endif
 
@@ -30,7 +32,8 @@ static_assert(sizeof(GimbalMotionGate) == kHost - kGate);
 static_assert(sizeof(HostMotionRequest) == kToChassisSize - kHost - 2);
 static_assert(sizeof(ChassisOdometry) == kRadar - kOdometry);
 static_assert(sizeof(Sentry::RefereeRadarTarget) == kReferee - kRadar);
-static_assert(sizeof(Sentry::RefereeData) == kToGimbalSize - kReferee - 2);
+static_assert(sizeof(Sentry::RefereeData) == kTask - kReferee);
+static_assert(sizeof(Sentry::TaskStatus) == kToGimbalSize - kTask - 2);
 
 #ifdef SENTRY_GIMBAL
 constexpr auto kOutgoing = kToChassis;
@@ -113,7 +116,7 @@ void CapturePosition()
         return;
     __DMB();
     dma_position = pos;
-    produced += count;
+    produced += uint32_t(count);
     marks[next_mark] = {produced, HAL_GetTick()};
     next_mark = (next_mark + 1) % kRxMarks;
     if (mark_count < kRxMarks)
@@ -157,13 +160,14 @@ uint32_t MakeBootId()
     return id; // Zero selects the receiver's sequence/tick reset recovery path.
 }
 
-void ClearPeerSamples(uint32_t now)
+void ClearPeerSamples()
 {
 #ifdef SENTRY_GIMBAL
-    (void)now;
     sentry_data.odometry.publish({});
     sentry_data.radar.publish({});
     sentry_data.referee.publish({});
+    sentry_data.match_task.publish({});
+    HostInvalidateSession();
 #else
     int32_t mouse_x, mouse_y;
     remote_driver.ConsumeMouseDelta(mouse_x, mouse_y);
@@ -171,18 +175,6 @@ void ClearPeerSamples(uint32_t now)
     sentry_data.heading.publish({});
     sentry_data.yaw_joint.publish({});
     sentry_data.host.publish({});
-    // The chassis already treats a stale non-normal gate as locked. Keep that
-    // interlock across a peer restart until the new peer sends a valid gate.
-    auto gate = sentry_data.motion_gate.read();
-    if (gate.timestamp != 0 && gate.state != GimbalMotionGateState::NORMAL)
-    {
-        gate.timestamp = now - chassis_cfg::chassis.timeouts.gimbal_motion_gate_ms;
-        if (gate.timestamp == 0)
-            gate.timestamp = UINT32_MAX;
-    }
-    else
-        gate = {};
-    sentry_data.motion_gate.publish(gate);
 #endif
 }
 
@@ -198,7 +190,7 @@ bool AcceptFrame(const uint8_t *raw, uint32_t received)
     {
         if (peer.ready)
         {
-            ClearPeerSamples(received);
+            ClearPeerSamples();
             ++board_link_stats.peer_restarts;
         }
         peer = {};
@@ -246,9 +238,11 @@ void Decode(const uint8_t *raw, uint32_t received)
     Import(sentry_data.odometry, raw + kOdometry, 0);
     Import(sentry_data.radar, raw + kRadar, 1);
     Import(sentry_data.referee, raw + kReferee, 2);
+    if (raw[kTask] <= static_cast<uint8_t>(Sentry::TaskState::HEAL) && raw[kTask + 1] <= 1U &&
+        ReadU16(raw + kTask + 2) == 0U)
+        Import(sentry_data.match_task, raw + kTask, 3);
 #else
-    // Publish the safety gate before any newly received motion input.
-    Import(sentry_data.motion_gate, raw + kGate, 3);
+    // The pose-status block is informational; chassis control does not consume it.
     Import(sentry_data.heading, raw + kHeading, 1);
     Import(sentry_data.yaw_joint, raw + kYawJoint, 2);
     Import(sentry_data.host, raw + kHost, 4);
@@ -359,11 +353,14 @@ void Transmit(uint32_t boot_id, uint16_t seq)
     Export(raw + kHeading, sentry_data.heading);
     Export(raw + kYawJoint, sentry_data.yaw_joint);
     Export(raw + kGate, sentry_data.motion_gate);
-    Export(raw + kHost, sentry_data.host);
+    auto host = sentry_data.host.read();
+    host.reserved = 0U;
+    memcpy(raw + kHost, &host, sizeof(host));
 #else
     Export(raw + kOdometry, sentry_data.odometry);
     Export(raw + kRadar, sentry_data.radar);
     Export(raw + kReferee, sentry_data.referee);
+    Export(raw + kTask, sentry_data.match_task);
 #endif
     WriteU32(raw + kTick, HAL_GetTick());
     const auto count = Encode(raw, sizeof(raw), tx_bytes, sizeof(tx_bytes));

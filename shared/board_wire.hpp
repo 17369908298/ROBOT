@@ -7,8 +7,8 @@
 namespace Communication::BoardWire
 {
 constexpr uint8_t kMagic = 0xa5;
-constexpr uint8_t kToChassis = 0x21;
-constexpr uint8_t kToGimbal = 0x22;
+constexpr uint8_t kToChassis = 0x31;
+constexpr uint8_t kToGimbal = 0x32;
 constexpr uint32_t kBaud = 230400;
 constexpr uint32_t kPeriodMs = 8;
 constexpr size_t kSeq = 2;
@@ -24,8 +24,9 @@ constexpr size_t kHost = 58;
 constexpr size_t kOdometry = 12;
 constexpr size_t kRadar = 48;
 constexpr size_t kReferee = 76;
+constexpr size_t kTask = 124;
 constexpr size_t kToChassisSize = 80;
-constexpr size_t kToGimbalSize = 130;
+constexpr size_t kToGimbalSize = 134;
 constexpr size_t kMaxEncoded = kToGimbalSize + 1;
 constexpr size_t kMaxWire = kMaxEncoded + 1;
 

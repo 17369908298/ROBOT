@@ -152,18 +152,13 @@ void ChassisOdom::Stop()
 }
 
 /**
- * @brief 采集有效轮速和积分间隔，并刷新云台运动锁状态。
+ * @brief 采集有效轮速和积分间隔。
  * @return 当前时间、积分间隔、有效轮数及方向校正后的轮速。
  */
 ChassisOdom::Inputs ChassisOdom::readInputs()
 {
     Inputs in{};
     in.nowMs = Sentry::Time::now_ms();
-    const auto gimbal_gate = sentry_data.motion_gate.read();
-    const bool gate_fresh = gimbal_gate.is_online(chassis_cfg::chassis.timeouts.gimbal_motion_gate_ms);
-    gimbal_motion_lock_ = (gate_fresh && gimbal_gate.locks_chassis()) ||
-                          (gimbal_gate.timestamp != 0U && !gate_fresh &&
-                           gimbal_gate.state != App::Chassis::GimbalMotionGateState::NORMAL);
     in.dtMs = in.nowMs - last_update_ms_;
     last_update_ms_ = in.nowMs;
 
@@ -231,7 +226,7 @@ bool ChassisOdom::apply_stationary_gate(ALG::Omni::ChassisOdometry &velocity)
 }
 
 /**
- * @brief 写入里程计时间戳、有效性标志和云台运动锁，并发布结果。
+ * @brief 写入里程计时间戳和有效性标志，并发布结果。
  * @param now 当前里程计更新的毫秒时间戳。
  * @param flags 里程计状态标志位。
  * @param valid_wheel_count 本周期参与有效性统计的车轮数量。
@@ -241,6 +236,6 @@ void ChassisOdom::publish(std::uint32_t now, std::uint8_t flags, std::uint8_t va
     state_.timestamp = now;
     state_.flags = flags;
     state_.valid_wheel_count = valid_wheel_count;
-    state_.gimbal_motion_lock = gimbal_motion_lock_ ? 1U : 0U;
+    state_.reserved[0] = state_.reserved[1] = 0U;
     sentry_data.odometry.publish(state_);
 }

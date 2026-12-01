@@ -9,6 +9,7 @@ namespace
 uint8_t frame[256]{};
 size_t size = 0;
 Sentry::RefereeData referee;
+Sentry::RefereeMatchData referee_match;
 // 校验帧头 CRC8 和整帧 CRC16 后，仅发布交接文档要求的命令 ID。
 void Parse()
 {
@@ -40,14 +41,32 @@ void Parse()
         const auto id = ReadU16(frame + 5);
         const auto *data = frame + 7;
         const uint32_t now = HAL_GetTick();
+        const uint32_t stamp = now != 0U ? now : UINT32_MAX;
         ++referee.rx_frame_count;
         referee.last_cmd_id = id;
         referee.last_cmd_len = uint16_t(length);
         bool changed = false;
-        // 0x0201 为机器人状态，0x0202 为功率与热量数据。
+        if (id == 0x0001 && length == 11U && (data[0] >> 4U) <= 5U)
+        {
+            referee_match.phase = data[0] >> 4U;
+            referee_match.phase_timestamp = stamp;
+            sentry_data.referee_match.publish(referee_match);
+        }
+        if (id == 0x0209 && length == 5U)
+        {
+            // 0x0209 第一段 bit 19 为己方补给区。
+            referee_match.in_supply_zone = (data[2] & (1U << 3U)) != 0U;
+            referee_match.supply_timestamp = stamp;
+            sentry_data.referee_match.publish(referee_match);
+        }
+        // 固定 2026 V1.1.0 的 13 B 0201，不按长度猜测旧布局。
         if (id == 0x0201 && length == sizeof(referee.status))
         {
-            memcpy(&referee.status, data, length);
+            memcpy(&referee.status, data, sizeof(referee.status));
+            referee_match.hp = referee.status.current_HP;
+            referee_match.drive_power_enabled = referee.status.power_management_chassis_output != 0U;
+            referee_match.hp_timestamp = stamp;
+            sentry_data.referee_match.publish(referee_match);
             ++referee.robot_status_count;
             changed = true;
         }
@@ -59,7 +78,7 @@ void Parse()
         }
         if (changed)
         {
-            referee.timestamp = now;
+            referee.timestamp = stamp;
             referee.is_online = true;
             sentry_data.referee.publish(referee);
         }

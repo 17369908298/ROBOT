@@ -455,16 +455,16 @@ struct GimbalConfig
         {
             float base_rad{4.848f};
             float yaw_rad{5.275f};
-            float pitch_rad{5.480f};
+            float pitch_rad{5.580f};//PITCH角度
         } reference{};
 
         // 判定各轴到位所需的角度误差和速度阈值。
         struct Arrival
         {
-            float angle_tolerance_rad{0.1f};
-            float speed_tolerance_radps{0.50f};
+            float angle_tolerance_rad{0.2f};
+            float speed_tolerance_radps{0.80f};
         } arrival{};
-        std::uint16_t stable_cycles{10U};
+        std::uint16_t stable_cycles{30U};
         std::uint32_t phase_timeout_ms{3000U};
 
         // Base 变形时由主控闭合角度环，驱动通过 MIT Kd 闭合速度环。

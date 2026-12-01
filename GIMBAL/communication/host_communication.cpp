@@ -6,17 +6,25 @@
 #include "user/core/Alg/Omni/control_math.hpp"
 #include <cstring>
 #include <cmath>
+extern "C" USBD_HandleTypeDef hUsbDeviceFS;
+Communication::HostDownlinkWatch host_downlink_watch{};
+Communication::HostUplinkWatch host_uplink_watch{};
 namespace Communication
 {
+HostLinkStats host_link_stats{};
 namespace
 {
 
 uint8_t ring[1024]{}, frame[48]{}, tx[48]{};
 volatile uint16_t head = 0, tail = 0;
 volatile bool overflow = false;
+volatile bool session_reset = false;
+bool usb_configured = false;
+uint8_t next_tx = 0;
 size_t collected = 0;
 uint32_t last_vis_tx = 0, last_nav_tx = 0;
-// 主机下行帧为 17/29 字节，上行导航和视觉帧为 48/43 字节。
+uint32_t last_state_tx = 0;
+uint8_t last_pose = UINT8_MAX, last_task = UINT8_MAX;
 float ReadFloat(const uint8_t *p)
 {
     float f;
@@ -47,7 +55,12 @@ void Consume()
                 return;
             if (frame[1] == 2)
             {
-                expected = 17;
+                expected = 16;
+                poly = 0xa001;
+            }
+            else if (frame[1] == 0x15)
+            {
+                expected = 5;
                 poly = 0xa001;
             }
         }
@@ -65,17 +78,39 @@ void Consume()
             return;
         if (expected && ReadU16(frame + expected - 2) == Crc16Reflected(frame, expected - 2, poly))
         {
+            // A disconnect ISR must not be followed by publication from its old session.
+            const auto mask = __get_PRIMASK();
+            __disable_irq();
+            if (session_reset)
+            {
+                __set_PRIMASK(mask);
+                return;
+            }
             if (frame[0] == 0xa5)
             {
-                if (frame[14] <= 1 && FiniteFloats(frame + 2, 3))
+                if (frame[1] == 0x15)
+                {
+                    const auto tick = HAL_GetTick();
+                    if (frame[2] <= 1U)
+                    {
+                        sentry_data.host_pose.publish({frame[2], 1U, 0U, tick != 0U ? tick : UINT32_MAX});
+                        memcpy(&host_downlink_watch.pose, frame, sizeof(host_downlink_watch.pose));
+                        ++host_downlink_watch.rx_frames[1];
+                        host_downlink_watch.rx_timestamp_ms[1] = tick;
+                    }
+                }
+                else if (FiniteFloats(frame + 2, 3))
                 {
                     App::Chassis::HostMotionRequest r{};
                     r.vx_mps = ReadFloat(frame + 2);
                     r.vy_mps = ReadFloat(frame + 6);
                     r.wz_radps = ReadFloat(frame + 10);
-                    r.gimbal_mode = frame[14];
-                    r.timestamp = HAL_GetTick();
+                    const auto tick = HAL_GetTick();
+                    r.timestamp = tick != 0U ? tick : UINT32_MAX;
                     sentry_data.host.publish(r);
+                    memcpy(&host_downlink_watch.motion, frame, sizeof(host_downlink_watch.motion));
+                    ++host_downlink_watch.rx_frames[0];
+                    host_downlink_watch.rx_timestamp_ms[0] = tick;
                 }
             }
             else if (FiniteFloats(frame + 3, 6))
@@ -92,7 +127,12 @@ void Consume()
                 r.pitch_accel_radps2 = ReadFloat(frame + 23);
                 r.timestamp = HAL_GetTick();
                 sentry_data.vision.publish(r);
+                memcpy(&host_downlink_watch.vision, frame, sizeof(host_downlink_watch.vision));
+                ++host_downlink_watch.rx_frames[2];
+                host_downlink_watch.rx_timestamp_ms[2] = r.timestamp;
+                host_downlink_watch.effective_vision_mode = r.control_mode;
             }
+            __set_PRIMASK(mask);
             collected -= expected;
             memmove(frame, frame + expected, collected);
         }
@@ -102,6 +142,42 @@ void Consume()
             memmove(frame, frame + 1, collected);
         }
     }
+}
+bool SendState(uint32_t now)
+{
+    const auto task = sentry_data.match_task.read();
+    const auto gate = sentry_data.motion_gate.read();
+    const uint8_t task_state = task.valid != 0U && Sentry::Time::fresh(task.timestamp, 100U) &&
+                                       static_cast<uint8_t>(task.state) <= 3U
+                                   ? static_cast<uint8_t>(task.state) : 0U;
+    uint8_t pose_state = 1U;
+    if (gate.is_online() && gate.pose_confirmed != 0U)
+    {
+        if (gate.state == App::Chassis::GimbalMotionGateState::NORMAL)
+            pose_state = 0U;
+        else if (gate.state == App::Chassis::GimbalMotionGateState::TRANSFORM)
+            pose_state = 2U;
+    }
+    if (last_pose == pose_state && last_task == task_state && now - last_state_tx < 50U)
+        return false;
+
+    tx[0] = 0xa5;
+    tx[1] = 0x12;
+    tx[2] = pose_state;
+    tx[3] = task_state;
+    WriteU16(tx + 4, Crc16Reflected(tx, 4, 0xa001));
+    if (CDC_Transmit_FS(tx, 6) != USBD_OK)
+    {
+        ++host_link_stats.tx_failures;
+        return false;
+    }
+    last_pose = pose_state;
+    last_task = task_state;
+    last_state_tx = now;
+    memcpy(&host_uplink_watch.state, tx, sizeof(host_uplink_watch.state));
+    ++host_uplink_watch.tx_frames[0];
+    host_uplink_watch.tx_timestamp_ms[0] = now;
+    return true;
 }
 bool SendVision(uint32_t now)
 {
@@ -126,8 +202,14 @@ bool SendVision(uint32_t now)
     PutFloat(tx + 35, 20.0f);
     WriteU16(tx + 41, Crc16Reflected(tx, 41, 0x8408));
     if (CDC_Transmit_FS(tx, 43) != USBD_OK)
+    {
+        ++host_link_stats.tx_failures;
         return false;
+    }
     last_vis_tx = now;
+    memcpy(&host_uplink_watch.vision, tx, sizeof(host_uplink_watch.vision));
+    ++host_uplink_watch.tx_frames[2];
+    host_uplink_watch.tx_timestamp_ms[2] = now;
     return true;
 }
 bool SendNavigation(uint32_t now)
@@ -166,13 +248,31 @@ bool SendNavigation(uint32_t now)
     }
     WriteU16(tx + 46, Crc16Reflected(tx, 46, 0xa001));
     if (CDC_Transmit_FS(tx, 48) != USBD_OK)
+    {
+        ++host_link_stats.tx_failures;
         return false;
+    }
     last_nav_tx = now;
+    memcpy(&host_uplink_watch.navigation, tx, sizeof(host_uplink_watch.navigation));
+    ++host_uplink_watch.tx_frames[1];
+    host_uplink_watch.tx_timestamp_ms[1] = now;
     return true;
 }
 } // namespace
+void HostInvalidateSession()
+{
+    const auto mask = __get_PRIMASK();
+    __disable_irq();
+    session_reset = true;
+    tail = head;
+    sentry_data.host_pose.publish({});
+    sentry_data.host.publish({});
+    __set_PRIMASK(mask);
+}
 void HostReceiveFromISR(const uint8_t *bytes, uint32_t size)
 {
+    if (session_reset)
+        return;
     // 中断仅搬运字节；协议解析留在线程上下文执行。
     for (uint32_t i = 0; i < size; ++i)
     {
@@ -189,6 +289,26 @@ void HostReceiveFromISR(const uint8_t *bytes, uint32_t size)
 }
 void HostUpdate()
 {
+    const bool configured = hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED;
+    if (session_reset || !configured)
+    {
+        const auto mask = __get_PRIMASK();
+        __disable_irq();
+        tail = head;
+        collected = 0;
+        session_reset = false;
+        sentry_data.host_pose.publish({});
+        sentry_data.host.publish({});
+        __set_PRIMASK(mask);
+    }
+    if (configured != usb_configured)
+    {
+        last_pose = last_task = UINT8_MAX;
+        next_tx = 0;
+        usb_configured = configured;
+    }
+    if (!configured)
+        return;
     if (overflow)
     {
         const auto mask = __get_PRIMASK();
@@ -215,14 +335,33 @@ void HostUpdate()
 
     extern bool HostTxReady();
     if (!HostTxReady())
+    {
+        ++host_link_stats.tx_busy;
         return;
-    if (now - last_nav_tx >= 10 && SendNavigation(now))
-        return;
-    if (now - last_vis_tx >= 2)
-        SendVision(now);
+    }
+    // 轮询三个发送流，连续状态变化也不能饿死导航或视觉。忙时不改 TX 缓冲。
+    for (uint8_t offset = 0; offset < 3; ++offset)
+    {
+        const auto stream = uint8_t((next_tx + offset) % 3);
+        const uint32_t previous = stream == 0 ? last_state_tx : stream == 1 ? last_nav_tx : last_vis_tx;
+        const bool sent = stream == 0 ? SendState(now)
+                          : stream == 1 ? (now - last_nav_tx >= 10 && SendNavigation(now))
+                                        : (now - last_vis_tx >= 2 && SendVision(now));
+        if (sent)
+        {
+            auto &count = host_link_stats.tx_frames[stream];
+            auto &maximum = host_link_stats.tx_max_interval_ms[stream];
+            if (count && now - previous > maximum)
+                maximum = now - previous;
+            ++count;
+            next_tx = uint8_t((stream + 1) % 3);
+            return;
+        }
+        if (!HostTxReady())
+            return;
+    }
 }
 } // namespace Communication
-extern "C" USBD_HandleTypeDef hUsbDeviceFS;
 namespace Communication
 {
 bool HostTxReady()
@@ -235,4 +374,8 @@ bool HostTxReady()
 extern "C" void Sentry_UsbRx(const uint8_t *data, uint32_t size)
 {
     Communication::HostReceiveFromISR(data, size);
+}
+extern "C" void Sentry_UsbDisconnected()
+{
+    Communication::HostInvalidateSession();
 }

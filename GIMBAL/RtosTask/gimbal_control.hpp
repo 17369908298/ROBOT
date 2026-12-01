@@ -100,7 +100,6 @@ class GimbalCtrl
     static constexpr std::uint32_t SAFETY_YAW_FB_TIMEOUT_MS = 300U;
     static constexpr std::uint32_t SAFETY_VIS_TIMEOUT_MS = 100U;
     static constexpr std::uint32_t SAFETY_HOST_TIMEOUT_MS = 300U;
-    static constexpr std::uint32_t SAFETY_CHASSIS_LOCK_TIMEOUT_MS = 1500U;
     static_assert(cfg::gimbal.sentry.yaw.min_rad >= -SAFETY_YAW_MECH_LIMIT_RAD &&
                       cfg::gimbal.sentry.yaw.max_rad <= SAFETY_YAW_MECH_LIMIT_RAD,
                   "SENTRY yaw sweep must stay inside the fixed mechanical limit");
@@ -329,7 +328,8 @@ class GimbalCtrl
     {
         App::Onmi::GimbalModeRequest request{};
         ALG::Omni::FSM<OnmiGimbalMode> fsm{};
-        bool chassis_locked{};
+        bool navigation_selected{};
+        std::uint16_t pose_stable_count{};
         bool stopped{true};
         bool remote_online{}, main_imu_online{}, base_imu_online{}, motors_ready{}, fb_stale{};
         std::uint8_t s1{}, s2{};
@@ -388,8 +388,8 @@ class GimbalCtrl
     void begin_mode_switch_blend(OnmiGimbalMode current_mode, std::uint32_t now_ms);
     void update_mode_switch_blend(std::uint32_t now_ms);
     void set_roll_mode_ref(OnmiGimbalMode mode);
-    void update_tf_fsm(bool tf_requested, bool normal_recovery_requested);
-    void publish_motion_gate();
+    void update_tf_fsm(bool tf_requested, bool normal_recovery_requested, bool pose_ready);
+    void publish_motion_gate(bool pose_ready);
     bool update_tf_control(const Sentry::MotorFeedback &yaw_fb,
                            const Sentry::MotorFeedback &pitch_fb);
     bool capture_tf_refs();

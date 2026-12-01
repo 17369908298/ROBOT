@@ -445,10 +445,18 @@ void GimbalCtrl::Update()
         switch_selected(state_.s1, state_.s2, switches.auto_s1, switches.auto_s2);
     const bool vis_switch_selected =
         auto_switch_selected || switches.manual_drive_vision_selected(state_.s1, state_.s2);
+    const bool navigation_selected = auto_switch_selected && remote_allows_enable(in.remote);
+    if (!navigation_selected || navigation_selected != state_.navigation_selected)
+        sentry_data.host_pose.publish({});
+    state_.navigation_selected = navigation_selected;
+    const auto host_pose = sentry_data.host_pose.read();
+    const auto pose_state = tf_.fsm.state();
+    const bool hold_transform = pose_state == App::Onmi::TransformState::TRANSFORM ||
+                                pose_state == App::Onmi::TransformState::TO_TRANSFORM_ALIGN ||
+                                pose_state == App::Onmi::TransformState::TO_TRANSFORM_ROLL;
     const bool tf_requested = state_.request.update(
         switch_selected(state_.s1, state_.s2, switches.tf_s1, switches.tf_s2),
-        auto_switch_selected && remote_allows_enable(in.remote),
-        in.host.is_online(SAFETY_HOST_TIMEOUT_MS), in.host.gimbal_mode);
+        navigation_selected, host_pose.valid != 0U, host_pose.mode, hold_transform);
     const bool vis_was_active = state_.fsm.state() == OnmiGimbalMode::VISION;
     bool vis_mode_request_locked = vis_locked;
     if (vis_was_active && vis_switch_selected)
@@ -492,6 +500,7 @@ void GimbalCtrl::Update()
     const bool mode_switched = state_.fsm.changed();
     const OnmiGimbalMode previous_mode = state_.fsm.previous_state();
     const OnmiGimbalMode current_mode = state_.fsm.state();
+    const bool pose_ready = system_safe_for_tf_output(in.remote, state_.motors_ready, state_.fb_stale);
 
     if (current_mode != OnmiGimbalMode::VISION)
     {
@@ -544,17 +553,11 @@ void GimbalCtrl::Update()
         current_mode == OnmiGimbalMode::COUNT)
     {
 
-        const auto tf_state = tf_.fsm.state();
-        const bool switch_in_progress = tf_state == App::Onmi::TransformState::TO_TRANSFORM_ALIGN ||
-                                        tf_state == App::Onmi::TransformState::TO_TRANSFORM_ROLL ||
-                                        tf_state == App::Onmi::TransformState::TO_NORMAL_SYNC ||
-                                        tf_state == App::Onmi::TransformState::TO_NORMAL_ALIGN ||
-                                        tf_state == App::Onmi::TransformState::TO_NORMAL_ROLL;
-        if (switch_in_progress)
+        if (tf_.fsm.switching())
         {
             tf_.fsm.force_fault();
         }
-        else
+        else if (!tf_.fsm.faulted())
         {
 
             tf_.fsm.reset();
@@ -576,18 +579,16 @@ void GimbalCtrl::Update()
             (previous_mode == OnmiGimbalMode::STOP || previous_mode == OnmiGimbalMode::ARMING ||
              previous_mode == OnmiGimbalMode::COUNT);
 
-        if (normal_recovery_from_stop_requested && tf_.fsm.faulted())
-        {
-            tf_.fsm.reset();
-        }
         update_tf_fsm(current_mode == OnmiGimbalMode::TRANSFORM,
-                      normal_recovery_from_stop_requested);
+                      normal_recovery_from_stop_requested,
+                      pose_ready);
     }
 
-    publish_motion_gate();
+    publish_motion_gate(pose_ready);
 
     auto stop_after_gate_failure = [&]()
     {
+        publish_motion_gate(false);
         publish_stop();
         state_.stopped = true;
     };
@@ -686,6 +687,7 @@ void GimbalCtrl::Update()
             tf_.fsm.faulted() || !tf_.fsm.owns_control() ||
             !update_tf_control(in.smallFb, in.pitchFb))
         {
+            publish_motion_gate(false);
             publish_stop();
             state_.stopped = true;
             return;
@@ -699,7 +701,10 @@ void GimbalCtrl::Update()
 void GimbalCtrl::Stop()
 {
     state_.fsm.force(OnmiGimbalMode::STOP, Sentry::Time::now_ms());
-    tf_.fsm.reset();
+    if (tf_.fsm.switching())
+        tf_.fsm.force_fault();
+    else if (!tf_.fsm.faulted())
+        tf_.fsm.reset();
     tf_.sync_done = false;
     tf_.external_pending = false;
     tf_.from_stop = false;
@@ -944,10 +949,6 @@ GimbalCtrl::Inputs GimbalCtrl::readInputs()
     in.nowMs = Sentry::Time::now_ms();
     in.remote = sentry_data.remote.read();
     in.host = true ? sentry_data.host.read() : App::Chassis::HostMotionRequest{};
-    const App::Chassis::ChassisOdometry chassis_odometry =
-        true ? sentry_data.odometry.read() : App::Chassis::ChassisOdometry{};
-    state_.chassis_locked = chassis_odometry.is_online(SAFETY_CHASSIS_LOCK_TIMEOUT_MS) &&
-                            chassis_odometry.gimbal_motion_lock != 0U;
     in.vision = sentry_data.vision.read();
 
     in.mainImu = sentry_data.main_imu.read();
@@ -1043,7 +1044,6 @@ bool GimbalCtrl::Init()
     tf_.from_stop = false;
     tf_.since_ms = 0U;
     state_.request = App::Onmi::GimbalModeRequest{};
-    state_.chassis_locked = false;
 
     state_.fsm.init(OnmiGimbalMode::STOP, Sentry::Time::now_ms());
     return true;
@@ -1715,20 +1715,17 @@ bool GimbalCtrl::update_tf_control(const Sentry::MotorFeedback &yaw_fb,
            std::isfinite(roll_.ctrl.output().comp_torque_nm);
 }
 
-void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested)
+void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested, bool pose_ready)
 {
     const std::uint32_t now = Sentry::Time::now_ms();
     const App::Onmi::TransformState state = tf_.fsm.state();
+    // 机构只依据本地安全条件和轴反馈推进，不依赖底盘状态或锁车回执。
 
-    const bool timed_state = state == App::Onmi::TransformState::TO_TRANSFORM_ALIGN ||
-                             state == App::Onmi::TransformState::TO_TRANSFORM_ROLL ||
-                             state == App::Onmi::TransformState::TO_NORMAL_SYNC ||
-                             state == App::Onmi::TransformState::TO_NORMAL_ALIGN ||
-                             state == App::Onmi::TransformState::TO_NORMAL_ROLL;
-    if (timed_state && tf_.since_ms != 0U && now - tf_.since_ms > cfg::gimbal.transform.phase_timeout_ms)
+    if (tf_.fsm.switching() && now - tf_.since_ms >= cfg::gimbal.transform.phase_timeout_ms)
     {
-        tf_.fsm.force_fault();
-
+        Sentry::PoseInputs fault{};
+        fault.switch_fault = true;
+        tf_.fsm.update(fault);
         reset_tf_ctrls();
         return;
     }
@@ -1743,15 +1740,16 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
     bool tf_roll_stable = false;
     bool normal_recovery_ready = !tf_.from_stop;
     bool normal_roll_stable = false;
+    bool normal_axes_stable = false;
 
     const bool updating_normal_recovery_references =
         tf_.from_stop && (state == App::Onmi::TransformState::TO_NORMAL_SYNC ||
                           state == App::Onmi::TransformState::TO_NORMAL_ALIGN);
-    if (state == App::Onmi::TransformState::TO_TRANSFORM_ALIGN && state_.chassis_locked)
+    if (state == App::Onmi::TransformState::TO_TRANSFORM_ALIGN && pose_ready)
     {
         tf_.align.advance();
     }
-    if (updating_normal_recovery_references && state_.chassis_locked)
+    if (updating_normal_recovery_references && pose_ready)
     {
         tf_.recovery.advance();
         normal_recovery_ready = tf_.recovery.done();
@@ -1760,11 +1758,13 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
     const bool checking_tf_axes = state == App::Onmi::TransformState::TO_TRANSFORM_ALIGN;
     const bool checking_tf_roll = state == App::Onmi::TransformState::TO_TRANSFORM_ROLL;
     const bool checking_normal_roll = state == App::Onmi::TransformState::TO_NORMAL_ROLL;
+    const bool checking_normal_axes = state_.navigation_selected &&
+                                      state == App::Onmi::TransformState::TO_NORMAL_ALIGN;
 
     bool reached = false;
     if (checking_tf_axes)
     {
-        reached = state_.chassis_locked && tf_.align.done() && tf_axes_reached();
+        reached = pose_ready && tf_.align.done() && tf_axes_reached();
     }
     else if (checking_tf_roll)
     {
@@ -1774,10 +1774,22 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
     {
         reached = normal_roll_ref_reached();
     }
-
-    if (checking_normal_roll || checking_tf_axes || checking_tf_roll)
+    else if (checking_normal_axes)
     {
-        if (reached)
+        const auto at_reference = [&](const MotorState &axis, float reference)
+        {
+            return std::isfinite(axis.angle_rad) && std::isfinite(axis.speed_radps) &&
+                   std::fabs(angle_error_rad(reference, axis.angle_rad)) <=
+                       cfg::gimbal.transform.arrival.angle_tolerance_rad &&
+                   std::fabs(axis.speed_radps) <= cfg::gimbal.transform.arrival.speed_tolerance_radps;
+        };
+        reached = normal_recovery_ready && at_reference(base_.motor, tf_.sync.base_rad) &&
+                  at_reference(yaw_.motor, tf_.sync.yaw_rad) && at_reference(pitch_.motor, tf_.sync.pitch_rad);
+    }
+
+    if (checking_normal_roll || checking_tf_axes || checking_tf_roll || checking_normal_axes)
+    {
+        if (reached && pose_ready)
         {
             if (tf_.stable_count < cfg::gimbal.transform.stable_cycles)
             {
@@ -1789,18 +1801,28 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
             tf_.stable_count = 0U;
         }
         const bool stable = tf_.stable_count >= cfg::gimbal.transform.stable_cycles;
-        tf_axes_stable = checking_tf_axes && stable && state_.chassis_locked;
-        tf_roll_stable = checking_tf_roll && stable && state_.chassis_locked;
-        normal_roll_stable = checking_normal_roll && stable && state_.chassis_locked;
+        tf_axes_stable = checking_tf_axes && stable && pose_ready;
+        tf_roll_stable = checking_tf_roll && stable && pose_ready;
+        normal_roll_stable = checking_normal_roll && stable && pose_ready;
+        normal_axes_stable = checking_normal_axes && stable && pose_ready;
     }
     else
     {
         tf_.stable_count = 0U;
     }
 
-    tf_.fsm.update(tf_requested, normal_recovery_requested, tf_axes_stable, tf_roll_stable,
-                   tf_.sync_done && state_.chassis_locked,
-                   normal_recovery_ready && state_.chassis_locked, normal_roll_stable);
+    Sentry::PoseInputs pose{};
+    pose.want_transform = tf_requested;
+    pose.pose_ready = pose_ready;
+    pose.transform_aligned = tf_axes_stable;
+    pose.transform_roll_done = tf_roll_stable;
+    pose.normal_sync_done = tf_.sync_done && pose_ready;
+    // 手动恢复沿用原有轨迹完成判据，导航另外检查三轴实际到位。
+    pose.normal_aligned = pose_ready &&
+                          (state_.navigation_selected ? normal_axes_stable : normal_recovery_ready);
+    pose.normal_roll_done = normal_roll_stable;
+    pose.fault_cleared_and_reenabled = normal_recovery_requested;
+    tf_.fsm.update(pose, normal_recovery_requested);
 
     if (!tf_.fsm.changed())
     {
@@ -1868,7 +1890,7 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
     }
 }
 
-void GimbalCtrl::publish_motion_gate()
+void GimbalCtrl::publish_motion_gate(bool pose_ready)
 {
 
     App::Chassis::GimbalMotionGate gate{};
@@ -1895,10 +1917,18 @@ void GimbalCtrl::publish_motion_gate()
         break;
     }
 
-    gate.chassis_lock = gate.state != App::Chassis::GimbalMotionGateState::NORMAL &&
-                                gate.state != App::Chassis::GimbalMotionGateState::TRANSFORM
-                            ? 1U
-                            : 0U;
+    const bool arrived = gate.state == App::Chassis::GimbalMotionGateState::NORMAL
+                             ? normal_roll_ref_reached()
+                             : gate.state == App::Chassis::GimbalMotionGateState::TRANSFORM &&
+                                   tf_axes_reached() && tf_roll_reached(tf_.roll_ref_rad);
+    if (pose_ready && arrived)
+    {
+        if (state_.pose_stable_count < cfg::gimbal.transform.stable_cycles)
+            ++state_.pose_stable_count;
+    }
+    else
+        state_.pose_stable_count = 0U;
+    gate.pose_confirmed = state_.pose_stable_count >= cfg::gimbal.transform.stable_cycles ? 1U : 0U;
     gate.timestamp = Sentry::Time::now_ms();
     sentry_data.motion_gate.publish(gate);
 }

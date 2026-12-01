@@ -129,6 +129,7 @@ static int8_t CDC_TransmitCplt_FS(uint8_t *pbuf, uint32_t *Len, uint8_t epnum);
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_DECLARATION */
 void Sentry_UsbRx(const uint8_t* data, uint32_t size);
+void Sentry_UsbDisconnected(void);
 
 /* USER CODE END PRIVATE_FUNCTIONS_DECLARATION */
 
@@ -167,6 +168,7 @@ static int8_t CDC_Init_FS(void)
 static int8_t CDC_DeInit_FS(void)
 {
   /* USER CODE BEGIN 4 */
+  Sentry_UsbDisconnected();
   return (USBD_OK);
   /* USER CODE END 4 */
 }

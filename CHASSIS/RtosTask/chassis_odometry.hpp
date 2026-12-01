@@ -34,7 +34,6 @@ class ChassisOdom
     std::uint32_t last_update_ms_{0U};
     bool ready_{false};
     bool stationary_lock_{true};
-    bool gimbal_motion_lock_{false};
 
     static float wrap_angle(float value);
     bool apply_stationary_gate(ALG::Omni::ChassisOdometry &velocity);

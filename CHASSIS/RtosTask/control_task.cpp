@@ -22,7 +22,7 @@ extern "C" void control_task(void *)
     for (;;)
     {
         const auto now = HAL_GetTick();
-        chassis_cmd.Update();
+        chassis_cmd.Update(ready);
         if (ready)
             chassis_ctrl.Update();
         else

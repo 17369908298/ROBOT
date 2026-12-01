@@ -66,10 +66,19 @@ struct ChassisConfig
         std::uint32_t remote_connection_ms{300U};
         std::uint32_t motion_command_ms{50U};
         std::uint32_t host_request_ms{300U};
-        std::uint32_t gimbal_motion_gate_ms{100U};
         std::uint32_t motor_fb_soft_ms{100U}; // 软超时后反馈不再视为在线。
         std::uint32_t motor_fb_hard_ms{250U}; // 硬超时触发底盘停机保护。
+        // 0001 为 1 Hz，0201 为 10 Hz，允许丢包与约 200 ms 链路延迟。
+        std::uint32_t referee_phase_ms{2500U};
+        std::uint32_t referee_hp_ms{500U};
+        std::uint32_t referee_supply_ms{500U};
     } timeouts{};
+
+    struct Match
+    {
+        // 默认 HP 迟滞即可退出回家；启用后需额外验证 0209 与本地静止反馈。
+        bool require_supply_confirmation{false};
+    } match{};
 
     // 控制门控及电机在线状态的日志开关与输出间隔。
     struct Diagnostics

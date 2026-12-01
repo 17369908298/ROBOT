@@ -4,14 +4,14 @@
 #include "user/core/Alg/Omni/time_pid.hpp"
 #include <cstdint>
 
-/** @brief 仲裁遥控与主机导航请求，结合云台反馈生成底盘运动指令。 */
+/** @brief 仲裁遥控与主机导航请求，生成底盘运动指令。 */
 class ChassisCmd
 {
   public:
     ChassisCmd();
 
     bool Init();
-    void Update();
+    void Update(bool drive_initialized);
     void Stop();
 
   private:
@@ -29,12 +29,16 @@ class ChassisCmd
         std::uint32_t nowMs{0U};
         Sentry::RemoteData remote{};
         App::Chassis::HostMotionRequest host{};
-        App::Chassis::GimbalMotionGate gate{};
     };
 
     Inputs readInputs();
 
     ALG::Omni::TimePid follow_pid_{};
+    Sentry::MatchTaskFSM match_task_{};
+    std::uint32_t match_started_ms_{};
+    std::uint32_t task_changed_ms_{};
+
+    void update_match_task(const Inputs &in, bool drive_ready, bool host_stopped);
 
     static bool remote_connected(const Sentry::RemoteData &remote);
     static bool remote_allows_enable(const Sentry::RemoteData &remote);

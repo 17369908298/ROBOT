@@ -1,5 +1,6 @@
 #pragma once
 #include "main.h"
+#include "../../shared/sentry_fsm.hpp"
 #include <cstdint>
 #include <cstddef>
 #include <cstring>
@@ -190,7 +191,6 @@ struct RobotStatus
     uint16_t shooter_barrel_cooling_value;
     uint16_t shooter_barrel_heat_limit;
     uint16_t chassis_power_limit;
-    float bullet_speed_limit;
     uint8_t power_management_gimbal_output : 1;
     uint8_t power_management_chassis_output : 1;
     uint8_t power_management_shooter_output : 1;
@@ -273,7 +273,10 @@ struct RefereeRadarTarget
 #pragma pack(pop)
 } // namespace Sentry
 static_assert(sizeof(Sentry::RemoteData) == 56);
-static_assert(sizeof(Sentry::RefereeData) == 52);
+static_assert(sizeof(Sentry::RefereeSystem::RobotStatus) == 13);
+static_assert(sizeof(Sentry::RefereeData) == 48);
+static_assert(offsetof(Sentry::RefereeData, power) == 13);
+static_assert(offsetof(Sentry::RefereeData, timestamp) == 28);
 static_assert(sizeof(Sentry::RefereeRadarTarget) == 28);
 
 namespace App
@@ -281,7 +284,7 @@ namespace App
 namespace Chassis
 {
 
-/** @brief 主机下发的底盘速度及云台模式请求。 */
+/** @brief 主机下发的底盘速度；保留区固定写零，无姿态语义。 */
 struct HostMotionRequest
 {
     float vx_mps{0.0f};
@@ -289,9 +292,7 @@ struct HostMotionRequest
     float wz_radps{0.0f};
     std::uint32_t timestamp{0U};
 
-    std::uint8_t gimbal_mode{0U};
-    std::uint8_t reserved_byte{0U};
-    std::uint16_t reserved{0U};
+    std::uint32_t reserved{0U};
 
     bool is_online(std::uint32_t timeout_ms = 100U) const
     {
@@ -303,8 +304,8 @@ static_assert(sizeof(HostMotionRequest) == 20U,
               "HostMotionRequest is a 20-byte UARTBridge payload");
 static_assert(offsetof(HostMotionRequest, timestamp) == 12U,
               "HostMotionRequest bridge field layout changed");
-static_assert(offsetof(HostMotionRequest, gimbal_mode) == 16U,
-              "HostMotionRequest mode offset changed");
+static_assert(offsetof(HostMotionRequest, reserved) == 16U,
+              "HostMotionRequest reserved offset changed");
 
 enum class ChassisMotionSource : std::uint8_t
 {
@@ -322,7 +323,6 @@ enum ChassisMotionCommandFlag : std::uint8_t
     CHASSIS_CMD_VALUE_LIMITED = 1U << 3U,
     CHASSIS_CMD_KEYBOARD_SELECTED = 1U << 4U,
 
-    CHASSIS_CMD_GIMBAL_TRANSITION_LOCK = 1U << 5U,
 };
 
 enum class GimbalMotionGateState : std::uint8_t
@@ -334,13 +334,13 @@ enum class GimbalMotionGateState : std::uint8_t
     FAULT = 4U,
 };
 
-/** @brief 云台变形状态对底盘运动的许可信息。 */
+/** @brief 云台机构姿态快照；底盘不消费此状态控制运动。 */
 struct GimbalMotionGate
 {
     GimbalMotionGateState state{GimbalMotionGateState::NORMAL};
-    std::uint8_t chassis_lock{0U};
+    std::uint8_t reserved{0U}; // Reserved wire byte; always zero.
     std::uint8_t tf_complete{0U};
-    std::uint8_t reserved{0U};
+    std::uint8_t pose_confirmed{0U};
     std::uint32_t timestamp{0U};
 
     bool is_online(std::uint32_t timeout_ms = 100U) const
@@ -348,7 +348,6 @@ struct GimbalMotionGate
         return Sentry::Time::fresh(timestamp, timeout_ms);
     }
 
-    bool locks_chassis() const { return chassis_lock != 0U; }
 };
 
 static_assert(sizeof(GimbalMotionGate) == 8U,
@@ -438,8 +437,7 @@ struct ChassisOdometry
     std::uint8_t valid_wheel_count{0U};
     std::uint8_t flags{0U};
 
-    std::uint8_t gimbal_motion_lock{0U};
-    std::uint8_t reserved{0U};
+    std::uint8_t reserved[2]{};
 
     bool has_flag(ChassisOdometryFlag flag) const
     {
@@ -460,8 +458,8 @@ struct ChassisOdometry
 };
 
 static_assert(sizeof(ChassisOdometry) == 36U, "ChassisOdometry bridge payload size changed");
-static_assert(offsetof(ChassisOdometry, gimbal_motion_lock) == 34U,
-              "ChassisOdometry gimbal lock offset changed");
+static_assert(offsetof(ChassisOdometry, reserved) == 34U,
+              "ChassisOdometry reserved offset changed");
 
 } // namespace Chassis
 } // namespace App
@@ -506,6 +504,17 @@ struct VisionControlRequest
 namespace Sentry
 {
 
+struct RefereeMatchData
+{
+    std::uint32_t phase_timestamp{};
+    std::uint32_t hp_timestamp{};
+    std::uint32_t supply_timestamp{};
+    std::uint16_t hp{};
+    std::uint8_t phase{};
+    bool drive_power_enabled{};
+    bool in_supply_zone{};
+};
+
 /** @brief 通过短时关中断保护控制任务与中断间的结构体快照。 */
 template <class T> class Snapshot
 {
@@ -538,9 +547,10 @@ struct RobotState
     Snapshot<Sentry::IMUData> big_imu;
     Snapshot<App::Chassis::HeadingFeedback> heading;
     Snapshot<App::Chassis::GimbalYawJointFeedback> yaw_joint;
-    Snapshot<App::Chassis::GimbalMotionGate> motion_gate;
     Snapshot<App::Chassis::ChassisMotionCommand> motion_command;
     Snapshot<Sentry::RefereeData> referee;
+    Snapshot<RefereeMatchData> referee_match;
+    Snapshot<TaskStatus> match_task;
     Snapshot<Sentry::RefereeRadarTarget> radar;
     Snapshot<Sentry::MotorFeedback> base_fb;
     Snapshot<Sentry::MotorCommand> base_cmd;

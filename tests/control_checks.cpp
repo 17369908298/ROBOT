@@ -1,5 +1,6 @@
 #include "communication/wire_protocol.hpp"
 #include "feeder_fsm/transform_fsm.hpp"
+#include <initializer_list>
 using namespace Communication;
 constexpr uint8_t digits[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
 static_assert(Crc16Ccitt(digits, 9) == 0x29b1, "board CRC");
@@ -8,9 +9,8 @@ static_assert(Crc16Reflected(digits, 9, 0x8408) == 0x6f91, "vision CRC");
 constexpr uint8_t heading[] = {0xa5, 0x0f, 0, 8, 0, 0, 0x80, 0x3f, 0xd2, 4, 0, 0, 9, 0xc8};
 constexpr uint8_t heading_cobs[] = {3, 0xa5, 0x0f, 2, 8, 1, 5, 0x80, 0x3f, 0xd2, 4, 1, 3, 9, 0xc8};
 static_assert(Crc16Ccitt(heading, 12) == ReadU16(heading + 12), "heading sample");
-constexpr uint8_t nav[] = {0xa5, 2, 0, 0,    0x80, 0x3f, 0,    0,   0,
-                           0xbf, 0, 0, 0x80, 0x3e, 0,    0xb4, 0x4c};
-static_assert(Crc16Reflected(nav, 15, 0xa001) == ReadU16(nav + 15), "nav sample");
+constexpr uint8_t nav[] = {0xa5, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x09, 0xe6};
+static_assert(Crc16Reflected(nav, 14, 0xa001) == ReadU16(nav + 14), "v2 nav sample");
 constexpr uint8_t vision[] = {0x53, 0x50, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,    0,   0,
                               0,    0,    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x6f, 0x79};
 static_assert(Crc16Reflected(vision, 27, 0x8408) == ReadU16(vision + 27), "vision sample");
@@ -82,14 +82,92 @@ static_assert(CheckTransform(), "transform stages, ownership and latched fault")
 constexpr bool CheckModeRequest()
 {
     App::Onmi::GimbalModeRequest mode;
-    if (!mode.update(false, true, true, 1))
-        return false;
-    if (!mode.update(false, true, false, 0))
-        return false; // disconnect preserves the selected host mode
-    if (mode.update(false, false, false, 0))
-        return false;
-    if (mode.update(false, true, false, 1))
-        return false; // leaving AUTO clears host ownership
+    if (!mode.update(false, true, true, 1)) return false;
+    if (!mode.update(false, true, false, 0, true)) return false;
+    if (mode.update(false, true, false, 1, false)) return false;
+    if (mode.update(false, true, true, 0, true)) return false;
+    if (mode.update(false, false, true, 1, true)) return false;
     return mode.update(true, false, false, 0);
 }
-static_assert(CheckModeRequest(), "host mode latching and ownership");
+static_assert(CheckModeRequest(), "session validity, hold without request, local ownership");
+constexpr bool CheckMatchTask()
+{
+    using Sentry::TaskState;
+    using Sentry::MatchState;
+    Sentry::MatchTaskFSM fsm;
+    Sentry::MatchInputs match{};
+    Sentry::TaskInputs task{true};
+    match.match_started=true; match.hp=25;
+    fsm.update(match,task);
+    if (fsm.match_state()!=MatchState::PREP) return false;
+    match.phase_fresh=true; fsm.update(match,task);
+    if (fsm.match_state()!=MatchState::LIFE_CHECK || fsm.navigation_allowed()) return false;
+    match.hp_fresh=true; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::HOME || !fsm.navigation_allowed()) return false;
+    for (unsigned hp : {50U, 89U})
+    {
+        match.hp=static_cast<std::uint16_t>(hp); fsm.update(match,task);
+        if (fsm.task_state()!=TaskState::HOME) return false;
+    }
+    match.hp_fresh=false; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::IDLE || fsm.navigation_allowed() ||
+        fsm.retained_task_state()!=TaskState::HOME) return false;
+    match.hp_fresh=true; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::HOME) return false;
+    task.drive_ready=false; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::IDLE) return false;
+    task.drive_ready=true; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::HOME) return false;
+    match.hp=90; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::ROUTINE) return false;
+    match.hp=30; fsm.update(match,task);
+    match.hp=0; fsm.update(match,task);
+    if (fsm.match_state()!=MatchState::DEAD || fsm.task_state()!=TaskState::IDLE) return false;
+    match.hp=50; match.revive_confirmed=true; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::ROUTINE) return false;
+    match.hp=25; fsm.update(match,task);
+    task.require_supply_confirmation=true; task.arrived_and_stopped=true;
+    fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::HEAL || fsm.navigation_allowed()) return false;
+    task.left_supply_zone=true; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::HOME) return false;
+    match.match_ended=true; fsm.update(match,task);
+    if (fsm.match_state()!=MatchState::MATCH_END || fsm.task_state()!=TaskState::IDLE) return false;
+    match.match_ended=false; match.new_match=true; fsm.update(match,task);
+    match.new_match=false; fsm.update(match,task); match.hp=50; fsm.update(match,task);
+    return fsm.task_state()==TaskState::ROUTINE;
+}
+static_assert(CheckMatchTask(), "HP hysteresis, pause, death, end, new match and optional RFID");
+
+constexpr bool CheckPoseFaultRecovery()
+{
+    Sentry::PoseFSM fsm;
+    Sentry::PoseInputs pose{};
+    pose.want_transform = true;
+    fsm.update(pose);
+    if (fsm.state() != Sentry::PoseState::NORMAL)
+        return false;
+    pose.pose_ready = true;
+    fsm.update(pose);
+    if (fsm.state() != Sentry::PoseState::TO_TRANSFORM_ALIGN)
+        return false;
+    pose.want_transform = false;
+    pose.transform_aligned = true;
+    pose.switch_fault = true;
+    fsm.update(pose);
+    if (!fsm.faulted())
+        return false;
+    pose.switch_fault = false;
+    fsm.update(pose);
+    if (!fsm.faulted())
+        return false;
+    pose.fault_cleared_and_reenabled = true;
+    pose.pose_ready = false;
+    fsm.update(pose);
+    if (!fsm.faulted())
+        return false;
+    pose.pose_ready = true;
+    fsm.update(pose);
+    return fsm.state() == Sentry::PoseState::TO_NORMAL_SYNC;
+}
+static_assert(CheckPoseFaultRecovery(), "pose readiness, fault priority and explicit re-enable");
