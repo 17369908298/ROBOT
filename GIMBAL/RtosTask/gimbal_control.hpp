@@ -124,6 +124,8 @@ class GimbalCtrl
     Inputs readInputs();
     /** @brief 更新反馈健康状态，并仅在数据有效时刷新轴角度。 */
     void updateFeedback(const Inputs &in);
+    void update_mode_transition(OnmiGimbalMode current_mode, OnmiGimbalMode previous_mode,
+                                bool mode_switched, std::uint32_t now_ms);
     enum class VisionBigYawState : std::uint8_t
     {
         ACQUIRE = 0U,

@@ -39,6 +39,7 @@ class ChassisCmd
     std::uint32_t task_changed_ms_{};
 
     void update_match_task(const Inputs &in, bool drive_ready, bool host_stopped);
+    void apply_manual_command(const Sentry::RemoteData &remote, App::Chassis::ChassisMotionCommand &command);
 
     static bool remote_connected(const Sentry::RemoteData &remote);
     static bool remote_allows_enable(const Sentry::RemoteData &remote);

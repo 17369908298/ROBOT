@@ -1,0 +1,12 @@
+PASS volatile defaults
+PASS profile 0: dial, 5 ms (4 iterations)
+PASS profile 1: friction, 20 ms (2 iterations)
+PASS profile 2: gimbal, 10 ms (2 iterations)
+PASS profile 3: full, 20 ms (2 iterations)
+PASS profile 4: tracking, 5 ms (2 iterations)
+PASS other profile: gimbal, 20 ms (2 iterations)
+PASS disable and re-enable preserve last eligible tick (3 iterations)
+PASS tick wrap preserves elapsed-time threshold (3 iterations)
+PASS busy UART and failed DMA still consume the slot (8 iterations)
+PASS empty and over-capacity counts still consume the slot (5 iterations)
+PASS direct send boundaries and retained static DMA buffer

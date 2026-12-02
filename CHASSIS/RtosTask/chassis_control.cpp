@@ -107,7 +107,12 @@ ChassisCtrl::Inputs ChassisCtrl::readInputs()
     in.command = sentry_data.motion_command.read();
 
     update_power_budget(in.nowMs);
+    read_wheel_feedback(in);
+    return in;
+}
 
+void ChassisCtrl::read_wheel_feedback(Inputs &in)
+{
     for (std::uint8_t i = 0U; i < WHEEL_COUNT; ++i)
     {
         in.feedback[i] = wheel_[i].fb->read();
@@ -121,8 +126,6 @@ ChassisCtrl::Inputs ChassisCtrl::readInputs()
             reset_wheel_control(i);
         }
     }
-
-    return in;
 }
 
 /**

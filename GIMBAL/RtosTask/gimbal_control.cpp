@@ -502,52 +502,7 @@ void GimbalCtrl::Update()
     const OnmiGimbalMode current_mode = state_.fsm.state();
     const bool pose_ready = system_safe_for_tf_output(in.remote, state_.motors_ready, state_.fb_stale);
 
-    if (current_mode != OnmiGimbalMode::VISION)
-    {
-        vision_.lock.loss_hold = false;
-        vision_.lock.loss_ms = 0U;
-        vision_.lock.active = false;
-        vision_.base.centering = false;
-    }
-    const auto normal_mode = [](OnmiGimbalMode mode)
-    {
-        return mode == OnmiGimbalMode::MANUAL || mode == OnmiGimbalMode::VISION ||
-               mode == OnmiGimbalMode::SENTRY;
-    };
-    const bool normal_to_normal_switch =
-        mode_switched && normal_mode(previous_mode) && normal_mode(current_mode);
-    if (mode_switched)
-    {
-
-        if (normal_mode(current_mode))
-        {
-            begin_mode_switch_blend(current_mode, in.nowMs);
-        }
-        else
-        {
-            blend_.active = false;
-        }
-        if (normal_to_normal_switch)
-        {
-
-            manual_.ready = false;
-            reset_vis_base_planner();
-            if (current_mode == OnmiGimbalMode::SENTRY)
-            {
-
-                sentry_.ready = false;
-                sentry_.since_ms = 0U;
-            }
-            state_.stopped = false;
-        }
-        else
-        {
-            const bool preserve_roll =
-                active_control_mode(previous_mode) && active_control_mode(current_mode);
-            reset_pids(!preserve_roll);
-            state_.stopped = true;
-        }
-    }
+    update_mode_transition(current_mode, previous_mode, mode_switched, in.nowMs);
 
     if (current_mode == OnmiGimbalMode::STOP || current_mode == OnmiGimbalMode::ARMING ||
         current_mode == OnmiGimbalMode::COUNT)
@@ -695,6 +650,57 @@ void GimbalCtrl::Update()
         publish_control(true);
         state_.stopped = false;
         return;
+    }
+}
+
+void GimbalCtrl::update_mode_transition(OnmiGimbalMode current_mode, OnmiGimbalMode previous_mode,
+                                        bool mode_switched, std::uint32_t now_ms)
+{
+    if (current_mode != OnmiGimbalMode::VISION)
+    {
+        vision_.lock.loss_hold = false;
+        vision_.lock.loss_ms = 0U;
+        vision_.lock.active = false;
+        vision_.base.centering = false;
+    }
+    const auto normal_mode = [](OnmiGimbalMode mode)
+    {
+        return mode == OnmiGimbalMode::MANUAL || mode == OnmiGimbalMode::VISION ||
+               mode == OnmiGimbalMode::SENTRY;
+    };
+    const bool normal_to_normal_switch =
+        mode_switched && normal_mode(previous_mode) && normal_mode(current_mode);
+    if (mode_switched)
+    {
+
+        if (normal_mode(current_mode))
+        {
+            begin_mode_switch_blend(current_mode, now_ms);
+        }
+        else
+        {
+            blend_.active = false;
+        }
+        if (normal_to_normal_switch)
+        {
+
+            manual_.ready = false;
+            reset_vis_base_planner();
+            if (current_mode == OnmiGimbalMode::SENTRY)
+            {
+
+                sentry_.ready = false;
+                sentry_.since_ms = 0U;
+            }
+            state_.stopped = false;
+        }
+        else
+        {
+            const bool preserve_roll =
+                active_control_mode(previous_mode) && active_control_mode(current_mode);
+            reset_pids(!preserve_roll);
+            state_.stopped = true;
+        }
     }
 }
 

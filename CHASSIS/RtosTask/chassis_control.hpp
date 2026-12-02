@@ -102,6 +102,7 @@ class ChassisCtrl
     static void apply_manual_translation(float &vx, float &vy);
 
     Inputs readInputs();
+    void read_wheel_feedback(Inputs &in);
     void update_power_budget(std::uint32_t now);
     void run_motion_command(OnmiChassisMode mode, const App::Chassis::ChassisMotionCommand &command,
                             const Sentry::MotorFeedback (&feedback)[WHEEL_COUNT]);
