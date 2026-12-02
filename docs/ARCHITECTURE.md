@@ -1,5 +1,7 @@
 # SENTRY 双板维护索引
 
+第二阶段审查基线为 `fbe222fd2022b95911e5f765cd27da241509f348`。新增[职责地图](CONTROL_RESPONSIBILITY_MAP.md)、[数据采样合同](CONTROL_DATA_DEPENDENCIES.md)、[模型维护指南](CONTROL_MODEL_GUIDE.md)与[待人工确认的实施批次](PHASE2_MAINTAINABILITY_REVIEW.md)。它们是审查交付，后续代码改造尚未实施。
+
 本索引以 `56b05af5f619fec9e92d00defb414a8cf76b13db` 为初始基线，反映 P1–P4 软件整理后的源码与 Keil 工程。构建、生产入口回归及现场待验事项集中在 [统一测试报告](REFACTOR_TEST_REPORT.md)。
 
 ## 工程、入口与边界

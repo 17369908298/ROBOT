@@ -1,5 +1,7 @@
 # SENTRY 工程架构与人工可维护性重构方案
 
+第二阶段状态：以 `fbe222fd2022b95911e5f765cd27da241509f348` 为基线的[人工可维护性审查与实施方案](PHASE2_MAINTAINABILITY_REVIEW.md)已补充。下文 P0–P4 的完成状态仅指上一阶段已记录的局部整理和软件验收，不表示大型控制类职责解耦、全局依赖显式化或模型来源闭环已经完成。第二阶段所有代码批次待人工确认。
+
 > 版本 V1.4 · 2026-12-03
 >
 > 方案维护路径 `docs/SENTRY_ARCHITECTURE_REFACTOR_PLAN.md`。参考仓库 `17369908298/ROBOT`，历史基线 `d6921d6a6ed65d66f15eb9efe70b5bf213e168b8`，P0 实际基线为本地 `main` 的 `56b05af5f619fec9e92d00defb414a8cf76b13db`。
