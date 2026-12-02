@@ -186,7 +186,9 @@ void ChassisCmd::update_match_task(const Inputs &in, bool drive_ready, bool host
     match.new_match = referee.phase < 4U;
 
     Sentry::TaskInputs task{};
-    task.drive_ready = drive_ready && referee.drive_power_enabled;
+    task.drive_ready = drive_ready;
+    task.referee_drive_enabled = referee.drive_power_enabled;
+    task.navigation_debug_mode = chassis_cfg::chassis.match.navigation_debug_mode;
     task.require_supply_confirmation = chassis_cfg::chassis.match.require_supply_confirmation;
     // 本次目标为己方补给区。裁判确认在区内、主机请求零速且底盘静止才算到达。
     task.arrived_and_stopped = odometry_ready && supply_fresh && referee.in_supply_zone && host_stopped &&

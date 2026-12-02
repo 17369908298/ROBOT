@@ -76,6 +76,8 @@ struct ChassisConfig
 
     struct Match
     {
+        // 无裁判导航联调；改为 false 恢复比赛任务。编译期配置，重新编译并重启生效。
+        bool navigation_debug_mode{true};
         // 默认 HP 迟滞即可退出回家；启用后需额外验证 0209 与本地静止反馈。
         bool require_supply_confirmation{false};
     } match{};

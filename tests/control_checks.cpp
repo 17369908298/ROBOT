@@ -97,6 +97,7 @@ constexpr bool CheckMatchTask()
     Sentry::MatchTaskFSM fsm;
     Sentry::MatchInputs match{};
     Sentry::TaskInputs task{true};
+    task.referee_drive_enabled=true;
     match.match_started=true; match.hp=25;
     fsm.update(match,task);
     if (fsm.match_state()!=MatchState::PREP) return false;
@@ -138,6 +139,51 @@ constexpr bool CheckMatchTask()
     return fsm.task_state()==TaskState::ROUTINE;
 }
 static_assert(CheckMatchTask(), "HP hysteresis, pause, death, end, new match and optional RFID");
+
+constexpr bool CheckNavigationDebug()
+{
+    using Sentry::TaskState;
+    Sentry::MatchTaskFSM fsm;
+    Sentry::MatchInputs match{};
+    Sentry::TaskInputs task{true};
+    task.navigation_debug_mode=true;
+    // 没有裁判帧也能生成任务；任务和执行许可使用同一个本地条件。
+    fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::ROUTINE || !fsm.navigation_allowed() || !fsm.task_changed())
+        return false;
+    for (unsigned hp : {0U, 25U, 50U, 90U})
+    {
+        match.hp=static_cast<std::uint16_t>(hp);
+        match.phase_fresh=true; match.hp_fresh=true; match.match_ended=true;
+        task.require_supply_confirmation=true; task.arrived_and_stopped=true;
+        fsm.update(match,task);
+        if (fsm.task_state()!=TaskState::ROUTINE || !fsm.navigation_allowed() || fsm.task_changed())
+            return false;
+    }
+    task.drive_ready=false; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::IDLE || fsm.navigation_allowed()) return false;
+    task.drive_ready=true; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::ROUTINE || !fsm.navigation_allowed()) return false;
+
+    // 正式模式不沿用调试任务；从无数据冷启动，等待有效赛况、HP 和裁判输出许可。
+    task.navigation_debug_mode=false; match={}; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::IDLE || fsm.navigation_allowed()) return false;
+    match.phase_fresh=true; match.match_started=true; match.hp_fresh=true; match.hp=25;
+    fsm.update(match,task); fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::IDLE || fsm.navigation_allowed()) return false;
+    task.referee_drive_enabled=true; task.require_supply_confirmation=false; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::HOME || !fsm.navigation_allowed()) return false;
+    task.navigation_debug_mode=true; fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::ROUTINE || !fsm.navigation_allowed() ||
+        fsm.retained_task_state()!=TaskState::IDLE) return false;
+    // 调试期间清比赛锁存，恢复正式判定时 HP 50 按冷启动选择常规任务。
+    task.navigation_debug_mode=false; match.hp=50;
+    fsm.update(match,task); fsm.update(match,task);
+    if (fsm.task_state()!=TaskState::ROUTINE || !fsm.navigation_allowed()) return false;
+    match.phase_fresh=false; fsm.update(match,task);
+    return fsm.task_state()==TaskState::IDLE && !fsm.navigation_allowed();
+}
+static_assert(CheckNavigationDebug(), "debug permission, referee bypass and cleared match latch");
 
 constexpr bool CheckPoseFaultRecovery()
 {

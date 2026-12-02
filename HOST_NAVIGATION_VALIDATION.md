@@ -67,6 +67,28 @@
 
 本次通过临时主机程序运行生产 `GimbalCtrl::Update()` 全流程，始终不发布任何底盘里程计或回执：手动从 0、4.675、5.8 rad 启动均完成 SYNC→ALIGN→ROLL→NORMAL，Roll 最终目标及规划角度到达 2.83 rad；手动和导航的完整变形/恢复均通过。另验证 Roll 未到位、反馈无效及阶段超时仍会停止云台本地输出。底盘生产指令仲裁和里程计回归确认手动/导航非零输出、主机速度超时、遥控禁用和运动积分正常；旧锁车字段及消费点已从生产源码清除。双板再次全量编译链接均为 0 错误、0 警告，上表和哈希对应此次版本。临时测试文件完成后删除，尚未刷写或实机验收此版本。
 
+## 无裁判导航调试模式（2026-12-01 补充）
+
+已再次检查工程与父目录，未发现 AGENTS.md；实施前读取导航协议、同步计划、板间协议及活动控制/通信链路。新增唯一配置 `chassis.match.navigation_debug_mode=true`，位于底盘 `ChassisConfig::Match`，为编译期配置，修改后须重新编译、刷写并重启底盘。设 false 恢复正式比赛判定。
+
+底盘 `ChassisCmd::update_match_task()` 将本地自动档/初始化许可、裁判输出许可与配置分别传给 `MatchTaskFSM`。状态机在同一入口生成上报任务与执行许可；调试时不读取赛况/HP 判定、不保留比赛任务锁存，本地允许则报告 ROUTINE（线上 EXECUTE_TASK=1），否则 IDLE。正式分支保留 HP 30/90 迟滞、临时过期/接管保留回家锁存、死亡/结束/新场清锁等行为。
+
+复用已有控制周期源快照、TaskStatus 8 B、板间源时间去重与重启清理以及 A5 12 100 ms 任务失效处理；没有新增任务传输路径或更改线上布局。A5 02 16 B、A5 15 5 B、A5 12 6 B、视觉通信和实际姿态判据均未修改。速度请求仍受 300 ms 超时及任务切换后新样本检查；驱动、反馈、功率回退和保护代码未修改。
+
+本次软件验证：
+
+- 扩展已有 `tests/control_checks.cpp` 并通过 MSVC C++17 constexpr 编译检查：调试无裁判/HP=0/低 HP/结束阶段、本地禁用、清旧比赛锁存，以及恢复正式数据门控；原有 HP、姿态、CRC 和 COBS 检查一并通过。
+- 在仓库外临时 HAL 桩环境中，分别使用 true 原配置及仅将开关改 false 的配置副本，编译运行生产 `chassis_command.cpp`、`chassis_control.cpp`。验证无裁判启动、任务不等待速度、任务源时间持续更新、三轴主机速度采用、HP 回家与恢复、HP 过期、遥控接管/禁用、初始化失败、速度超时、拒绝恢复前旧速度，以及功率回退下输出、电机硬失联/禁用停止输出。
+- 临时桩环境直接编译云台侧生产 `shared/boards_communication.cpp` 和 `host_communication.cpp`，通过生产 COBS/CRC 解码、任务导入及 A5 12 发送验证：重复源时间不续期、新源续期、源停更 100 ms 后 IDLE、peer 重启清理、未确认姿态保持 1、实际确认 TRANSFORM 才报告 2。此项使用构造的 UART 任务快照，不代表实机双板链路或串口时序测量。
+- uVision `-b` 增量构建双板并链接（Arm Compiler 6.21），底盘与云台均为 **0 errors / 0 warnings**。本次修改文件的 `git diff --check` 通过；工作区原有 JLink 日志中的尾随空格未改动。
+
+以下取代上文历史构建的当前 HEX 信息；历史验收结果仍对应各自当时版本。本次仅构建，未刷写或实机运行。
+
+| 目标 | Code / RO / RW / ZI | 构建日志 | 当前 HEX SHA256 |
+|---|---|---|---|
+| Board_C_F407（调试默认 true） | 120196 / 2520 / 252 / 39380 | [底盘](CHASSIS/MDK-ARM/navigation_debug_build.log) | `B314EA86FC6CA350B4D31E5AE0B84D2BBC7E0EDD4F979E2A2F1FB60A1C719791` |
+| Hero_gimbal | 173620 / 3492 / 536 / 61120 | [云台](GIMBAL/MDK-ARM/navigation_debug_build.log) | `0189E41C7A3FD78D32A2BC00F731FFB65309B39FB46AD5ABEAD675B1A32C7A0A` |
+
 ## 未完成的外部验收
 
 - 实际导航应用不在仓库；[参考适配](tools/host_navigation_v2.py) 已测试，仍需接入真实串口、地图、常规/补给目标、运动策略、告警与部署配置。

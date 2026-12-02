@@ -42,7 +42,7 @@ GimbalMotionGate 偏移 50 为内部机构状态；51 为零值保留字节；52
 
 原始 **134 B**，COBS 累积最多 **135 B**，加分隔符最多 **136 B**。0201 修正为 13 B 后，RefereeData 的 power 位于块内偏移 13，timestamp 位于 28；功率、热量和统计继续按该结构同步。里程计块内偏移 34、35 均为零值保留字节，不再承载锁车回执，也不承载任务。
 
-TaskStatus：u8 state、u8 valid、u16 reserved=0、u32 timestamp，时间戳位于块内偏移 4。底盘控制周期重新评估并发布，即使裁判源过期也发布新鲜 IDLE，表示当前裁决；源超时或控制任务停更则接收侧按样本年龄报告 IDLE。
+TaskStatus：u8 state、u8 valid、u16 reserved=0、u32 timestamp，时间戳位于块内偏移 4。底盘控制周期重新评估并发布，正式模式裁判源过期时发布新鲜 IDLE，表示当前裁决；调试模式按本地导航许可发布 EXECUTE_TASK/IDLE。`chassis.match.navigation_debug_mode` 当前默认 true，修改后重新编译、刷写并重启底盘生效。两种模式共用此快照链路和有效期；源超时或控制任务停更则接收侧按样本年龄报告 IDLE。
 
 ## 源时间和重启
 

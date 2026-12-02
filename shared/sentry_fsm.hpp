@@ -54,10 +54,13 @@ struct MatchInputs
 
 struct TaskInputs
 {
+    // 本地自动档与底盘初始化许可，不包含裁判门控或主机速度新鲜度。
     bool drive_ready{};
     bool arrived_and_stopped{};
     bool left_supply_zone{};
     bool require_supply_confirmation{};
+    bool referee_drive_enabled{};
+    bool navigation_debug_mode{};
 };
 
 /** @brief 比赛和任务由底盘板按此顺序更新，每层每周期最多转换一次。 */
@@ -66,10 +69,21 @@ class MatchTaskFSM final
   public:
     constexpr void update(const MatchInputs &match, const TaskInputs &task)
     {
-        update_match(match);
         previous_task_ = reported_task_;
+        if (task.navigation_debug_mode)
+        {
+            // 调试任务不继承比赛阶段、存活状态或回家/补血锁存。
+            match_ = MatchState::PREP;
+            task_ = TaskState::IDLE;
+            reported_task_ = task.drive_ready ? TaskState::ROUTINE : TaskState::IDLE;
+            navigation_allowed_ = task.drive_ready;
+            return;
+        }
+
+        update_match(match);
         const bool alive = match_ == MatchState::ALIVE;
-        const bool ready = alive && match.phase_fresh && match.hp_fresh && task.drive_ready;
+        const bool ready = alive && match.phase_fresh && match.hp_fresh && task.drive_ready &&
+                           task.referee_drive_enabled;
         if (!alive)
         {
             task_ = TaskState::IDLE;
