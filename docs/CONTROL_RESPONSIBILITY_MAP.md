@@ -8,7 +8,7 @@
 
 函数表列出直接同类调用边及直接成员访问；通过 helper 的间接修改沿调用列继续查。R 表示本方法只读取该成员/状态组；W 表示写字段、复位/配置/推进所拥有的算法对象，可能读取该对象旧历史；RW 表示同一组有显式读取与更新。它不是逐语句“只写不读”的承诺。指针读取为 R，经指针发布外部快照属于外部写入，见数据合同。构造的成员初始化也计入。嵌套类型方法按自身字段列出。
 
-B1 以 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 为实施基线，已完成 12 个 ChassisCtrl 方法的文件归属整理；本地图同步更新其路径和行号，方法/成员关系不变。其余批次未实施。源码位置是本次版本的定义起点，函数表内短名都在该行所属类；重复分支、调用次数与短路条件需阅读原函数，列表不表示可任意重排。静态安全/周期常量单独列为只读；局部 Inputs、计算临时量、配置值和全局 Snapshot 不混作类成员。
+B1 以 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 为实施基线，已完成 12 个 ChassisCtrl 方法的文件归属整理；本地图同步更新其路径和行号，方法/成员关系不变。B7 把本板状态及 extern 声明移至 communication/control_status.hpp，并同步云台类头文件行号。B2、B3 已获授权待实施，B6 暂缓。源码位置是本次版本的定义起点，函数表内短名都在该行所属类；重复分支、调用次数与短路条件需阅读原函数，列表不表示可任意重排。静态安全/周期常量单独列为只读；局部 Inputs、计算临时量、配置值和全局 Snapshot 不混作类成员。
 
 ## 2. 对象、任务与模块依赖
 
@@ -37,7 +37,7 @@ flowchart LR
 | 类 | 外部输入/输出和配置 | 算法/运行模块依赖（各自本板 user/core） |
 | --- | --- | --- |
 | GimbalCtrl | 本板 RobotState；两个任务内状态快照；cfg::gimbal；Watch RAM；HAL 时间 | TimePid、FSM、SCurveVelocityPlanning、AngleLimitGuard、TorqueCurrentConverter、YawAutoLqrEsoController、RollPositionTrajectory/RollImpedanceController、PositionTrackingGate、VisionBigYawAngleHold、速度低通、alpha cache、反作用前馈/速度扰动观测；板内 GimbalModeRequest、共享 PoseFSM 的 Transform 别名 |
-| ShooterCtrl | remote、tracking.vision 与资格、referee、四组电机反馈、后段 motion status；四组电机命令；shooter 配置及云台视觉门配置；时间 | 五个 TimePid、ShooterHeatLimiter；依赖 gimbal_control.hpp 主要为本板状态声明及 cfg alias，不直接调用 GimbalCtrl 对象 |
+| ShooterCtrl | remote、tracking.vision 与资格、referee、四组电机反馈、后段 motion status；四组电机命令；shooter 配置及云台视觉门配置；时间 | 五个 TimePid、ShooterHeatLimiter；直接包含 [control_status.hpp](../GIMBAL/communication/control_status.hpp) 获取本板状态，使用 robot_config.hpp 的 AppConfig::OnmiGimbal 获取视觉门配置 |
 | ChassisCtrl | remote、motion_command、referee、四轮反馈及中途 yaw/odometry；四轮命令；chassis_cfg、几何/WHEEL_SIGN；时间 | FSM、OmniSolver、Omni_ID、三 SCurve planner、四 TimePid、PowerControl/PowerControlStrategy、惯性 FF guard、坐标变换工具 |
 | ChassisCmd | remote、host、中途 referee_match/odometry、条件性 yaw；motion_command/match_task；chassis_cfg；时间 | TimePid、共享 MatchTaskFSM、导航/手动选择、平移死区与航向跟随工具 |
 | ChassisOdom | 四轮反馈、后段 heading；odometry；odom_cfg 与同一几何/WHEEL_SIGN；时间 | OmniSolver、wrap、静止迟滞、本地位姿积分 |
@@ -168,8 +168,8 @@ flowchart LR
 | `publish_stop` [2361](../GIMBAL/RtosTask/gimbal_control.cpp#L2361) | `reset_pids`、`publish_control` | R `state_`；RW `sentry_` |
 | `GetVofaData` [2376](../GIMBAL/RtosTask/gimbal_control.cpp#L2376) | `wrap_angle_rad` | R `base_`、`dual_`、`pitch_`、`state_`、`tf_`、`tracking_`、`vision_`、`yaw_` |
 | `GetTrackingVofaData` [2440](../GIMBAL/RtosTask/gimbal_control.cpp#L2440) | — | R `tracking_` |
-| `mode` [89](../GIMBAL/RtosTask/gimbal_control.hpp#L89) | — | R `state_` |
-| `AlignPath::done` [163](../GIMBAL/RtosTask/gimbal_control.hpp#L163) | — | R `base`、`yaw`、`pitch` |
+| `mode` [53](../GIMBAL/RtosTask/gimbal_control.hpp#L53) | — | R `state_` |
+| `AlignPath::done` [127](../GIMBAL/RtosTask/gimbal_control.hpp#L127) | — | R `base`、`yaw`、`pitch` |
 
 顶层成员反向索引（不展开间接调用）：
 

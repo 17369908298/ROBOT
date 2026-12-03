@@ -1,6 +1,53 @@
 # SENTRY 统一测试报告
 
-最新批次 **B1：底盘运动执行按文件组织** 已完成，实施基线为 `e1dbbad5a6f83482b299ca9363c0238ee19707b7`。本批结果、隔离方式及回退集中在下节，证据追加于现有 test-evidence 目录；未另建阶段报告。B2–B7 未实施。后文第一阶段与历史批次的结果、源文件指纹和当时行号保持其原基线含义。
+最新批次 **B7：板内状态合同** 已在独立工作树完成本地实现和验证，实施基线为 `65f6ffcc49e67e5cc21c6ed8b9b935033675103c`。B2、B3 已获授权待实施，B4、B5 待定，B6 暂缓。后文 B1 与第一阶段的结果、指纹和行号保留当时基线含义。
+
+## B7
+
+从已提交基线通过 `git archive --format=zip -o baseline.zip 65f6ffcc49e67e5cc21c6ed8b9b935033675103c` 准备两份完整隔离源码。改后副本仅从独立工作树复制本批下列四份源码／脚本。两边均核对 1958 个归档文件；云台 Keil 在隔离副本各自把 `RTE/_Hero_gimbal/RTE_Components.h` 的 21 处 CRLF 改为 LF，去除 CR 后原文完全一致。项目的用户命令均未启用，重建和 HEX 输出位于隔离副本。主工作区已有删除、修改、未跟踪文件均未作为编译输入。
+
+| 文件 | 前→后（行） | 变化 |
+| --- | ---: | --- |
+| [gimbal_control.hpp](../GIMBAL/RtosTask/gimbal_control.hpp) | 449→413 | 包含新的状态头。其余类声明、成员、内联函数和 `cfg` 起至文件末尾的文本经逐字对照一致。 |
+| [control_status.hpp](../GIMBAL/communication/control_status.hpp) | 0→43 | 原样承接 `App::Onmi::GimbalMotionStatus`、`VisionTrackingStatus`、`VisionTrackingBlockReason` 及 `gimbalMotionStatus`、`visionTrackingStatus` 两个 extern。 |
+| [shooter_control.cpp](../GIMBAL/RtosTask/shooter_control.cpp) | 860→860 | 改为直接包含板内状态头和配置头，显式使用同一个 `AppConfig::OnmiGimbal` 别名。匿名命名空间起至文件末尾逐字一致。 |
+| [check_controller.ps1](../tools/check_controller.ps1) | 64→63 | 云台和底盘共用同一完整源码快照检查。改后脚本指向改前云台 RtosTask 的试验按预期以 1 退出，输出目录未创建。 |
+
+快照定义仍见 [control_task.cpp:11–12](../GIMBAL/RtosTask/control_task.cpp#L11-L12)。`gimbal_control.cpp:2284,2318` 原样发布，`shooter_control.cpp:437,765` 原样读取。两个发布者和两个消费者在 ARM map 中仍引用相同的原始符号，两个快照对象位于 `control_task.o`，同地址且尺寸分别为 12、64 B。`GimbalCtrl` 的 ARM 静态对象同地址、同尺寸 3004 B。
+
+MSVC x64 布局探针记录改前和改后相同的大小、对齐及所有状态字段偏移。按声明顺序，`GimbalMotionStatus` 为 12 B、对齐 4 B、偏移 0/4/8；`VisionTrackingStatus` 为 64 B、对齐 4 B、偏移 0/44/48/52/53/54/55/56/60；原因枚举为 1 B、对齐 1 B。`GimbalCtrl` 为 3004 B、对齐 4 B，12 个顶层成员偏移一致。探针源码、输出、源码指纹和相同的 ARM 链接数据见 [B7 验证证据](test-evidence/b7-status.json)。
+
+在各自源码快照根目录运行如下命令。提前设置隔离输出目录与日志路径，并令 $b7Evidence 指向改后工作树的 B7 JSON。主机从 VS 2022 x64 开发者环境启动，使用 MSVC 19.44.35217.0、PowerShell 7.6.9。全量目标重建使用 uVision 5.39.0.0 和 Arm Compiler for Embedded 6.21（5ec1fd00）。
+
+```powershell
+pwsh -NoProfile -File .\tools\check_controller.ps1 -Controller gimbal -OutputDirectory $hostOutput
+$probe = (Get-Content -Raw "$b7Evidence" | ConvertFrom-Json).layout_probe
+$probe | Set-Content -LiteralPath "$layoutOutput\layout.cpp" -Encoding utf8NoBOM
+Push-Location $layoutOutput
+cl.exe /nologo /std:c++17 /permissive- /utf-8 /EHsc /d1reportSingleClassLayoutGimbalCtrl /I "$snapshot\tests\chassis_command" /I "$snapshot\GIMBAL" "$layoutOutput\layout.cpp" /Fe:layout.exe
+.\layout.exe
+Pop-Location
+Push-Location "$snapshot\GIMBAL\MDK-ARM"
+$arguments = '-r Hero_gimbal.uvprojx -t Hero_gimbal -j0 -o "{0}"' -f $keilLog
+$process = Start-Process D:\UV4\UV4.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+$process.ExitCode
+Pop-Location
+```
+
+- 两次主机生产入口测试均为编译 0、运行 0、错误 0，各有两条既有 C4459，来自夹具 `HostControl::mask` 与 Snapshot 局部名重叠。216 行轨迹含 215 行观测和最终 PASS，逐字节相同。覆盖原有 STOP/ARMING/MANUAL/SENTRY/VISION、接管、非有限速度回退、过期/禁用/停止及恢复、视觉去抖与失锁宽限；同时对比输出、状态发布和时钟/临界区调用标记。夹具和断言未改。两次布局探针编译和执行亦均为 0。
+- 两次 `Hero_gimbal` 重建均为 0，0 错误、0 警告。资源 Code/RO/RW/ZI 为 173704/3492/536/61120 B，差值均为 0。生成 HEX 逐字节相同，SHA-256 为 `ab415ea5abb21978acf35188ab47c49fc5f729a14ec207c6ef4f513b332c98e2`。
+- 链接器静态栈的改前→改后数值相同。下表保留 `Unknown Stack Size`，没有运行时栈水位数据。
+
+| 入口 | 本帧（B） | 静态 Max Depth（B） |
+| --- | ---: | --- |
+| `control_task` | 24 | 2012 + Unknown Stack Size |
+| `GimbalCtrl::Update` | 776 | 1988 + Unknown Stack Size |
+| `ShooterCtrl::Update` | 672 | 1208 |
+| `GimbalCtrl::update_mode_transition` | 40 | 324 |
+
+原始日志本机目录为 `%TEMP%\sentry-b7-db98ae95`，其中 `baseline-host/`、`candidate-host/` 保存 `compile.log`、`run.log`、`exit.log`；`baseline-layout/`、`candidate-layout/` 保存对应布局日志。两份重建日志和退出码为 `baseline-keil.log/.exit`、`candidate-keil.log/.exit`，各自目标目录保存 `Hero_gimbal.map/.htm`。`mixed-source-guard.log/.exit` 记录预期拒绝。
+
+本批范围为云台声明迁移。VOFA 夹具替换原任务所用头文件，本批未更改任务源码或夹具，因此沿用历史 VOFA 结果；底盘未重建，发射运行回归、实机、实际任务耗时、栈水位和完整变形路径仍未覆盖。运动状态现役消费者为本板发射，保留原有待核实的源码注释。回退时在 `codex/sentry-b7-control-status` 对本批独立提交执行 `git revert <B7提交SHA>`。主工作区复核 1973 项，分支、HEAD、索引哈希、空暂存区和完整状态一致，549 项原有删除、14 项修改、9 项未跟踪内容及产物指纹均保持。
 
 ## B1
 

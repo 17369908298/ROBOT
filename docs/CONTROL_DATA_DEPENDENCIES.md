@@ -1,6 +1,6 @@
 # SENTRY 控制数据依赖与采样合同
 
-基线：`fbe222fd2022b95911e5f765cd27da241509f348`。B1 完成后已同步 ChassisCtrl 文件路径和行号；数据布局、采样、时间、协议和保护仍保持该审查基线。依赖参数化方案属于尚未批准的 B6。总入口见[第二阶段审查](PHASE2_MAINTAINABILITY_REVIEW.md)。
+基线：`fbe222fd2022b95911e5f765cd27da241509f348`。B1 完成后已同步 ChassisCtrl 文件路径和行号；数据布局、采样、时间、协议和保护仍保持该审查基线。B7 迁移了两个板内状态的声明。依赖参数化方案 B6 暂缓。总入口见[第二阶段审查](PHASE2_MAINTAINABILITY_REVIEW.md)。
 
 ## 1. 上下文与一致性边界
 
@@ -34,8 +34,8 @@ W 为本板写入者，R 为本板读取者；“对端导入/清空”表示跨
 | 底盘 `host` | BoardRun Import；peer 重启清空 | ChassisCmd `readInputs` | 保留源年龄，重复源时间不刷新；还受任务转换后新样本约束。 |
 | 云台 `host_pose` | USB Consume 写请求；HostInvalidateSession/HostUpdate 清空；Gimbal Update 在导航选择变化或未选导航时清空 | Gimbal 在清理之后立刻重新读取，再传给 ModeRequest | **会话内锁存**，不是速度的 300 ms 超时。多个写者职责有意不同。时间戳不是当前代码的周期失效条件。 |
 | 云台 `vision` | USB Consume，任务上下文 | Gimbal `readInputs`；GetVofaData 在诊断时重读 | 目标角 rad、速度 rad/s、加速度 rad/s²；云台 100 ms。发射没有直接重读此通道，不能为了接口统一改掉。 |
-| 云台 `visionTrackingStatus`（RobotState 外） | Gimbal 每次输出发布末尾，含它采样的原始 vision、误差和门控结果 | Shooter `readInputs`；tracking VOFA 用类内缓存 | 通过同一值绑定目标帧和资格；status 通常 10 ms、IMU feedback 20 ms。这是同任务顺序保证，不是跨所有传感器的全局同步。 |
-| 云台 `gimbalMotionStatus`（RobotState 外） | Gimbal `publish_control`，含本轮大 yaw 实际/目标速度 | Shooter `update_base_fire_gate` | rad/s，100 ms 新鲜度；短路条件不满足时本轮不会调用门函数。该值不进入板间帧。 |
+| 云台 [visionTrackingStatus](../GIMBAL/communication/control_status.hpp#L31-L41)（RobotState 外） | Gimbal 每次输出发布末尾，含它采样的原始 vision、误差和门控结果 | Shooter `readInputs`；tracking VOFA 用类内缓存 | 通过同一值绑定目标帧和资格；status 通常 10 ms、IMU feedback 20 ms。这是同任务顺序保证，不是跨所有传感器的全局同步。 |
+| 云台 [gimbalMotionStatus](../GIMBAL/communication/control_status.hpp#L12-L18)（RobotState 外） | Gimbal `publish_control`，含本轮大 yaw 实际/目标速度 | Shooter `update_base_fire_gate` | rad/s，100 ms 新鲜度；短路条件不满足时本轮不会调用门函数。该值不进入板间帧。 |
 | 云台 `base/yaw/pitch/roll_fb` | CAN1/2 回调，逐帧发布 | Gimbal `readInputs`；base_fb 还供 Host `SendNavigation` | 编码器角/速度与 IMU 角分开。`yaw_joint` 的生产输入实际为 base_fb。 |
 | 云台 `base/pitch/roll_status` | CAN_Send 的各槽中，电机恢复 FSM 消费 MIT 命令后返回状态 | Gimbal `readInputs` | enabled、fb_ts 等；与对应 feedback 是不同发布点，不假设同版本。 |
 | 云台 `fric_left/right/third_fb`、`dial_fb` | CAN2 回调 | Shooter `readInputs` 和 VOFA | 摩擦轮转子 rpm；拨盘累计编码器角 deg，再除 external_reduction；速度按同一轴换算。 |
@@ -57,6 +57,8 @@ W 为本板写入者，R 为本板读取者；“对端导入/清空”表示跨
 | 云台 `fric_left/right/third_cmd`、`dial_cmd` | Shooter 三种发布路径及拨盘 override | CAN2 槽 1/2；VOFA | 默认 disabled 时不必然每轴都为零：在线摩擦轮可制动，恢复分支可覆盖拨盘。不得把所有 stop 方法合并。 |
 | 云台 `motion_gate` | Gimbal `publish_motion_gate`，失败路径可再次发布 false | USB SendState；BoardRun TX | 姿态状态/到位确认。底盘当前不 Import 这个板间块，也不用它控制，禁止假设存在锁车 ACK。 |
 | 云台 `pitch_cmd`、`roll_cmd` | Gimbal 发布零电流镜像与 enable | 本次现役扫描未见消费者 | 真正驱动通道是 MIT。暂不删除镜像、改协议或推断未来用途。 |
+
+两个板内快照定义于 [control_task.cpp:11–12](../GIMBAL/RtosTask/control_task.cpp#L11-L12)。运动状态在 gimbal_control.cpp:2284 发布、在 shooter_control.cpp:437 读取。视觉状态在 gimbal_control.cpp:2318 发布、在 shooter_control.cpp:765 读取。
 
 可复核入口：`CHASSIS/RtosTask/chassis_command.cpp:59,122,167,222`，`chassis_control.cpp:100,112,133` 与 `chassis_control_motion.cpp:47,195`，`chassis_odometry.cpp:39,158,234`；`GIMBAL/RtosTask/gimbal_control.cpp:426,952,972,1899,2195,2288,2321,2346`，`shooter_control.cpp:435,759,831`；两板 `can_send_task.cpp`、云台 `remote_task.cpp:47,62`、`host_communication.cpp:45,146,182,215,262,287`；`shared/boards_communication.cpp:163,218,232,337`。
 

@@ -15,9 +15,8 @@ $fixture = Join-Path $repo 'tests/controllers'
 $hal = Join-Path $repo 'tests/chassis_command'
 $compiler = (Get-Command cl.exe -CommandType Application).Source
 if (!$SourceDirectory) { $SourceDirectory = Join-Path $board 'RtosTask' }
-if ($Controller -eq 'chassis' -and
-    (Resolve-Path -LiteralPath $SourceDirectory).Path -ne (Resolve-Path -LiteralPath (Join-Path $board 'RtosTask')).Path) {
-    throw 'Run this script inside the complete chassis source snapshot; SourceDirectory must belong to that snapshot.'
+if ((Resolve-Path -LiteralPath $SourceDirectory).Path -ne (Resolve-Path -LiteralPath (Join-Path $board 'RtosTask')).Path) {
+    throw 'Run this script inside the complete controller source snapshot; SourceDirectory must belong to that snapshot.'
 }
 $build = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $rtos = (New-Item -ItemType Directory -Path (Join-Path $build 'RtosTask')).FullName

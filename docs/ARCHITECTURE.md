@@ -1,6 +1,6 @@
 # SENTRY 双板维护索引
 
-第二阶段审查基线为 `fbe222fd2022b95911e5f765cd27da241509f348`。新增[职责地图](CONTROL_RESPONSIBILITY_MAP.md)、[数据采样合同](CONTROL_DATA_DEPENDENCIES.md)、[模型维护指南](CONTROL_MODEL_GUIDE.md)与[待人工确认的实施批次](PHASE2_MAINTAINABILITY_REVIEW.md)。B1 已按 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 基线完成底盘运动执行分文件与必要回归；B2–B7 尚未实施。B1 结果并入[统一测试报告](REFACTOR_TEST_REPORT.md#b1)。
+第二阶段审查基线为 `fbe222fd2022b95911e5f765cd27da241509f348`。新增[职责地图](CONTROL_RESPONSIBILITY_MAP.md)、[数据采样合同](CONTROL_DATA_DEPENDENCIES.md)、[模型维护指南](CONTROL_MODEL_GUIDE.md)与[第二阶段实施批次](PHASE2_MAINTAINABILITY_REVIEW.md)。B1 已按 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 基线完成底盘运动执行分文件与必要回归；B7 已在独立工作树完成板内状态声明迁移及软件复验。B2、B3 已获授权待实施，B4、B5 待定，B6 暂缓。结果见[统一报告 B1](REFACTOR_TEST_REPORT.md#b1)及[B7](REFACTOR_TEST_REPORT.md#b7)。
 
 本索引以 `56b05af5f619fec9e92d00defb414a8cf76b13db` 为初始基线，反映 P1–P4 软件整理后的源码与 Keil 工程。构建、生产入口回归及现场待验事项集中在 [统一测试报告](REFACTOR_TEST_REPORT.md)。
 
@@ -72,6 +72,8 @@
 | 云台控制和诊断 | `GIMBAL/RtosTask/gimbal_config.hpp:39–221,407–545` 的关节零点、角度及速度范围、MIT 与轨迹配置。 | `GimbalCtrl::Init` 配置控制器；`gimbal_tf_tuning` 从 Watch 更新 RAM，既有流程区分按周期读和进入姿态时锁存。默认值与运行期修改需分别记录。见 `GIMBAL/RtosTask/gimbal_control.cpp:34–35,1039–1056,1585–1600,1942–1959`。 |
 | 云台模式、视觉及机构配置入口 | `GIMBAL/RtosTask/robot_config.hpp:2–11`、`GIMBAL/RtosTask/gimbal_config.hpp:12–35,223–405`、`GIMBAL/RtosTask/shooter_config.hpp:7–157`。 | 拨杆枚举及视觉时限使用项目配置。rad、rad/s、deg、rpm、ms 与原始计数按字段后缀区分。实际机械标定及实验来源待确认。本批保留现有默认值、单位和用途。 |
 | 链路与诊断 | `shared/board_wire.hpp:9–30` 的帧长、方向、波特率、周期；`GIMBAL/RtosTask/control_task.cpp:14–27,32–52` 的 VOFA 开关和档位。 | 线上长度与偏移是双板编译合同。VOFA 开关和档位可在运行期变化，周期按 HAL tick 检查。 |
+
+两份云台状态的声明位于 [GIMBAL/communication/control_status.hpp:9–43](../GIMBAL/communication/control_status.hpp#L9-L43)，由 [control_task.cpp:11–12](../GIMBAL/RtosTask/control_task.cpp#L11-L12) 定义快照。发射入口通过状态头获取快照，通过 robot_config.hpp 获取配置。发布及读取索引见[数据采样合同](CONTROL_DATA_DEPENDENCIES.md)。
 
 目录保留现状。B1 在同一 `RtosTask` 目录新增运动执行单元，原 `ChassisCtrl` 对象、成员和声明不变；输入、模式、保护与复位保留原入口，机体请求至电流计算集中到新文件。两个 Keil 工程在第 344 行已有应用与通信 include 目录，第 711–766 行的底盘项目和第 681–806 行的云台项目明确列出应用及通信源文件。双板仍分别编译各自控制器并共编 `shared/boards_communication.cpp`；本地读取文件清单分别解析 76、70 条显式文件路径。现有位置已能从任务入口定位，移动会同时改路径、工程清单和板级 include 配置。
 

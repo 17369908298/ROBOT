@@ -2,7 +2,7 @@
 
 日期：2026-12-03（Asia/Shanghai）。审查基线：`codex/sentry-maintainability-refactor`，提交 `fbe222fd2022b95911e5f765cd27da241509f348`。
 
-**状态：第二阶段审查已通过；B1 已获正式批准，以 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 为基线实施并完成本批必要验证。B2–B7 尚未批准、未实施。** 上一阶段完成了局部整理和已记录的软件验证；大型类的职责解耦、全局依赖显式化和模型来源闭环仍未完成。本文件不把文档交付计作这些代码工作完成。
+**状态：第二阶段审查已通过；B1 已获正式批准，以 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 为基线实施并完成本批必要验证。B7 已完成本地验证，见[统一报告 B7](REFACTOR_TEST_REPORT.md#b7)。本轮已授权顺序为 B7、B2、B3，B2、B3 待实施。B4、B5 待定，B6 暂缓。** 上一阶段完成了局部整理和已记录的软件验证；大型类的职责解耦、全局依赖显式化和模型来源闭环仍未完成。本文件不把文档交付计作这些代码工作完成。
 
 ## 1. 审查范围和交付物
 
@@ -46,7 +46,7 @@
 | `GIMBAL/RtosTask/gimbal_transform.cpp`（拟新增） | 现有变形状态推进、三轴路径、目标捕获、到位和故障处理 | 控制权与正常恢复、roll 和输出回写相交，只有具备针对性回归后才实施。 |
 | `GIMBAL/RtosTask/shooter_permission.cpp`（拟新增） | 视觉发射许可、大 yaw 转速迟滞及相关既有辅助方法 | 仍由 `ShooterCtrl::Update` 决定调用顺序，短路求值条件原样保留；热量子批另定。 |
 | `GIMBAL/RtosTask/shooter_dial.cpp`（候选，后置） | 拨盘参考和恢复相关方法 | 当前状态跨三个发布路径写入；先保留其原归属，不承诺直接移动即可实现独立模块。 |
-| `GIMBAL/communication/control_status.hpp`（拟新增） | 搬移已有本板 `GimbalMotionStatus`、`VisionTrackingStatus`、相关 enum 和 extern 声明 | 保留命名空间、布局、快照实现与定义位置；用途是让发射依赖状态合同，避免包含整个云台类。 |
+| [GIMBAL/communication/control_status.hpp](../GIMBAL/communication/control_status.hpp)（B7 已新增） | 搬移已有本板 `GimbalMotionStatus`、`VisionTrackingStatus`、相关 enum 和 extern 声明 | 保留命名空间、布局、快照实现与定义位置；用途是让发射依赖状态合同，避免包含整个云台类。 |
 
 `gimbal_control.cpp` 最终仍负责模式/保护/控制权和按原顺序调用各部分。`ChassisCmd` 和 `ChassisOdom` 现有边界相对集中，暂不增加更多实现文件。配置入口、任务目录和两份板级数据布局保留。
 
@@ -66,6 +66,8 @@
 
 ### B2：云台参考生成按文件组织
 
+已获授权，待实施。
+
 - 文件：`gimbal_control.cpp/.hpp`、拟新增 `gimbal_reference.cpp`、云台 `.uvprojx`、`check_controller.ps1`。
 - 方法：`set_ref` 及四种参考、blend 两方法、yaw 角度映射/同步方法、`update_vis_base_planner`、`record_vis_base_state_switch`、`reset_vis_base_planner`、`update_vis_yaw_alignment`、`begin_vis_init_lock_centering`。`kVisionInitialAcquireMaxMs` 随使用者搬移；`OnmiGimbalDetail` 现有内联工具保留。
 - 边界：视觉去抖/失锁请求与 `update_mode_transition` 先留主流程；只移动方法，不把同一 `vision_` 拆成新对象。`set_yaw_ref_from_offset` 即使无调用，也随其职责移动而不删除。所有额外 `now_ms()` 保留原调用点。
@@ -73,6 +75,8 @@
 - 必要验收：现有 gimbal 轨迹及云台目标重建。检查新增单元使用现有脚本基线/改后双方都能链接；不重跑板间和底盘测试。
 
 ### B3：云台闭环、配置及输出边界
+
+已获授权，待实施。
 
 - 文件：`gimbal_control.cpp/.hpp`、拟新增 `gimbal_loops.cpp`；如必须共享 Watch 类型，新增仅板内使用的 `gimbal_tuning.hpp`，把现有 `GimbalTransformTuning` 声明原样迁移，`gimbal_tf_tuning` 仍只定义一处。云台工程和控制器编译脚本随单元更新。
 - 边界：`update_control`、控制器配置、roll 控制、输出清零/复位按职责归拢。现有 `valid_tuning_value` 同时被 roll 和输出使用，明确放入板内 detail 作用域供这几处引用；不复制取值策略，不缓存在线值。`publish_control` 及实际施加量回写先留原处。
@@ -97,6 +101,8 @@
 
 ### B6：在原采样点显式传入数据
 
+暂缓。
+
 - 四个可分别批准的小边界：`ChassisCmd::update_match_task` 的 referee_match/odometry；`ChassisCtrl::update_power_budget` 的 referee；`ChassisCtrl::apply_manual_translation` 的 yaw/odometry；`ShooterCtrl::update_base_fire_gate` 的本轮 motion status。涉及相应 `.cpp/.hpp`，不触及 `RobotState`、Snapshot、协议或任务。
 - 具体形式见[采样合同](CONTROL_DATA_DEPENDENCIES.md#5-显式依赖方案待批准)。原位置先执行原来的 `.read()`，只将值或 const 引用传给现有 helper；先后顺序、读取条件、新鲜度和短路表达式保持。不新增全局 DataProvider、不把所有字段扩充到一个入口结构。
 - 收益：核心规则的输入在签名上可见；风险主要是意外移动采样、改时钟读取或加大栈副本。一次只做一个 helper，不能四项混合验收。
@@ -104,12 +110,12 @@
 
 ### B7：板内状态合同解除头依赖
 
-- 文件：`gimbal_control.hpp`、`shooter_control.cpp`、`control_task.cpp`、拟新增 `GIMBAL/communication/control_status.hpp` 及直接包含受影响声明的测试桩。
+- B7 已在独立工作树完成。生产文件为 `gimbal_control.hpp`、`shooter_control.cpp` 和新增的 `GIMBAL/communication/control_status.hpp`。快照定义仍位于 `control_task.cpp:11–12`。主机脚本已对两个控制器要求完整快照。
 - 原样迁移 `App::Onmi` 两个状态结构、原因枚举及 extern；保持符号、字段顺序、类型、对齐、快照定义和发布/读取位置。发射使用明确配置命名空间，不再为状态声明引入完整云台类。只在类型确实被多个生产单元消费时建立此头。
 - 收益：发射的源码依赖直接表达为数据合同；风险是重复定义、隐含配置 alias 丢失。两板 `robot_data.hpp` 不合并，状态不迁入线上帧。
 - 必要验收：类型大小/字段偏移与基线比较、云台重建和现有 gimbal 入口。若只搬声明且布局/执行不变，不为此单独新增运行测试；相关 VOFA 桩因包含变化需验证时才选 VOFA。
 
-B1 已完成。后续候选顺序为 B2，B7 也可单独提出；均需要新的人工批准。B3/B4 必须先明确 Watch 共享边界和变形覆盖缺口。B5 先确认发射维护需求；B6 每次只批准一个原采样点。候选文件名可在人工确认时调整，移动方法集合及验收边界需要一并记录。
+B1 与 B7 已完成本地验证。B2、B3 按已授权顺序接续。B3 的 Watch 共享边界和 B4 的变形覆盖缺口仍需在各自批次记录。B5 的发射维护范围待定；B6 暂缓。
 
 ## 5. 必要测试选择
 
@@ -128,11 +134,11 @@ B1 已完成。后续候选顺序为 B2，B7 也可单独提出；均需要新�
 
 ## 6. 人工确认内容与完成标准
 
-人工下一步可按批次确认 B2–B7 中哪一批实施及其具体文件/方法边界，以及是否为 B4/B5 补足最小生产入口覆盖。模型来源与坐标标定确认项见[模型指南](CONTROL_MODEL_GUIDE.md#6-待人工确认清单)。不要求先补齐全部标定资料才能做不改变模型的 B1/B2 文件整理；涉及语义判断的工作保持待定。
+已授权的 B2、B3 仍逐批核对具体文件、方法边界和相同入口的回归证据。B4/B5 的最小生产入口覆盖范围待定。模型来源与坐标标定确认项见[模型指南](CONTROL_MODEL_GUIDE.md#6-待人工确认清单)。不要求先补齐全部标定资料才能做不改变模型的 B1/B2 文件整理；涉及语义判断的工作保持待定。
 
 每批完成的标准是：维护者能从入口定位本职责的计算、状态历史、数据来源及退出/复位路径；对照指纹与选定轨迹确认行为未变；能独立构建和按该批差异回退。文件变短、类数量增多或文档增多本身不构成通过。
 
-审查轮未运行主机测试、Keil 或设备操作；该轮交付不代表代码架构重构完成。随后获批的 B1 已运行其必要底盘回归和目标构建，结果单独标记于统一报告；其余批次和实机验证不由 B1 结果签收。
+审查轮未运行主机测试、Keil 或设备操作；该轮交付不代表代码架构重构完成。随后获批的 B1、B7 分别执行所在板的必要回归和目标构建，结果分别归入统一报告。实机验证待执行。
 
 ## 7. 审查轮检查记录（历史）
 
