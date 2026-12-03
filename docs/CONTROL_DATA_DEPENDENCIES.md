@@ -1,6 +1,6 @@
 # SENTRY 控制数据依赖与采样合同
 
-基线：`fbe222fd2022b95911e5f765cd27da241509f348`。B1 完成后已同步 ChassisCtrl 文件路径和行号；数据布局、采样、时间、协议和保护仍保持该审查基线。B7 迁移了两个板内状态的声明。依赖参数化方案 B6 暂缓。总入口见[第二阶段审查](PHASE2_MAINTAINABILITY_REVIEW.md)。
+基线：`fbe222fd2022b95911e5f765cd27da241509f348`。B1 完成后已同步 ChassisCtrl 文件路径和行号；数据布局、采样、时间、协议和保护仍保持该审查基线。B7 迁移了两个板内状态的声明。B2 同步更新云台分文件后的定义和发布位置。依赖参数化方案 B6 暂缓。总入口见[第二阶段审查](PHASE2_MAINTAINABILITY_REVIEW.md)。
 
 ## 1. 上下文与一致性边界
 
@@ -58,9 +58,9 @@ W 为本板写入者，R 为本板读取者；“对端导入/清空”表示跨
 | 云台 `motion_gate` | Gimbal `publish_motion_gate`，失败路径可再次发布 false | USB SendState；BoardRun TX | 姿态状态/到位确认。底盘当前不 Import 这个板间块，也不用它控制，禁止假设存在锁车 ACK。 |
 | 云台 `pitch_cmd`、`roll_cmd` | Gimbal 发布零电流镜像与 enable | 本次现役扫描未见消费者 | 真正驱动通道是 MIT。暂不删除镜像、改协议或推断未来用途。 |
 
-两个板内快照定义于 [control_task.cpp:11–12](../GIMBAL/RtosTask/control_task.cpp#L11-L12)。运动状态在 gimbal_control.cpp:2284 发布、在 shooter_control.cpp:437 读取。视觉状态在 gimbal_control.cpp:2318 发布、在 shooter_control.cpp:765 读取。
+两个板内快照定义于 [control_task.cpp:11–12](../GIMBAL/RtosTask/control_task.cpp#L11-L12)。运动状态在 gimbal_control.cpp:1749 发布、在 shooter_control.cpp:437 读取。视觉状态在 gimbal_control.cpp:1783 发布、在 shooter_control.cpp:765 读取。
 
-可复核入口：`CHASSIS/RtosTask/chassis_command.cpp:59,122,167,222`，`chassis_control.cpp:100,112,133` 与 `chassis_control_motion.cpp:47,195`，`chassis_odometry.cpp:39,158,234`；`GIMBAL/RtosTask/gimbal_control.cpp:426,952,972,1899,2195,2288,2321,2346`，`shooter_control.cpp:435,759,831`；两板 `can_send_task.cpp`、云台 `remote_task.cpp:47,62`、`host_communication.cpp:45,146,182,215,262,287`；`shared/boards_communication.cpp:163,218,232,337`。
+可复核入口：`CHASSIS/RtosTask/chassis_command.cpp:59,122,167,222`，`chassis_control.cpp:100,112,133` 与 `chassis_control_motion.cpp:47,195`，`chassis_odometry.cpp:39,158,234`；`GIMBAL/RtosTask/gimbal_control.cpp:426,952,972,1537,1660,1753,1786,1811`，`shooter_control.cpp:435,759,831`；两板 `can_send_task.cpp`、云台 `remote_task.cpp:47,62`、`host_communication.cpp:45,146,182,215,262,287`；`shared/boards_communication.cpp:163,218,232,337`。
 
 声明完整性补充：底盘 RobotState 中的 `vision/main_imu/big_imu`、`base_fb/base_cmd/base_status/base_mit`、`yaw_fb/yaw_cmd`、`pitch_fb/pitch_cmd/pitch_status/pitch_mit`、`roll_fb/roll_cmd/roll_status/roll_mit`、三摩擦轮的 fb/cmd 和 dial_fb/cmd，在本次两现役目标的应用/通信路径未见活动读写；云台 `motion_command` 和 `wheel_fb/wheel_cmd` 亦然。它们是现存声明，不构成本轮移除授权。库与历史工程不能仅按同名通道归入现役。
 

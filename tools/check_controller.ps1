@@ -23,6 +23,7 @@ $rtos = (New-Item -ItemType Directory -Path (Join-Path $build 'RtosTask')).FullN
 $name = $Controller + '_control'
 $productionFiles = @("$name.cpp", "$name.hpp")
 if ($Controller -eq 'chassis') { $productionFiles += 'chassis_control_motion.cpp' }
+else { $productionFiles += 'gimbal_reference.cpp' }
 foreach ($file in $productionFiles) {
     $inputPath = Join-Path $SourceDirectory $file
     $copyPath = Join-Path $rtos $file
@@ -45,6 +46,9 @@ $sources = @((Join-Path $rtos "$name.cpp"), (Join-Path $board 'communication/rob
 if ($Controller -eq 'chassis') {
     $sources += (Join-Path $rtos 'chassis_control_motion.cpp')
     $sources += (Join-Path $board 'RtosTask/chassis_command.cpp')
+}
+else {
+    $sources += (Join-Path $rtos 'gimbal_reference.cpp')
 }
 Push-Location -LiteralPath $build
 try {

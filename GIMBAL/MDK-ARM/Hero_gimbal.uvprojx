@@ -696,6 +696,11 @@
               <FilePath>..\RtosTask\gimbal_control.cpp</FilePath>
             </File>
             <File>
+              <FileName>gimbal_reference.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\RtosTask\gimbal_reference.cpp</FilePath>
+            </File>
+            <File>
               <FileName>remote_task.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>..\RtosTask\remote_task.cpp</FilePath>

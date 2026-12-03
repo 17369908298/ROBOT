@@ -75,6 +75,13 @@
       "lines": 491,
       "baseline_commit": "65f6ffcc49e67e5cc21c6ed8b9b935033675103c",
       "scope": "B7; prior evidence remains historical."
+    },
+    "b2-reference": {
+      "path": "b2-reference.json",
+      "sha256": "a030ac96ba197fdeac939f6f8cb3bf888337139cfd19f60a184cb18fe3f8b9fc",
+      "lines": 582,
+      "baseline_commit": "8c66280a09d1fa99fd7302f683a3ce35f7b29c66",
+      "scope": "B2; prior evidence remains historical."
     }
   },
   "host_runs": {

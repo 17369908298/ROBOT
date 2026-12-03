@@ -1,6 +1,45 @@
 # SENTRY 统一测试报告
 
-最新批次 **B7：板内状态合同** 已在独立工作树完成本地实现和验证，实施基线为 `65f6ffcc49e67e5cc21c6ed8b9b935033675103c`。B2、B3 已获授权待实施，B4、B5 待定，B6 暂缓。后文 B1 与第一阶段的结果、指纹和行号保留当时基线含义。
+最新批次 **B2：云台参考生成分文件** 已在独立工作树完成，以已审核的 B7 提交 `8c66280a09d1fa99fd7302f683a3ce35f7b29c66` 为基线。B3 已获授权待实施，B4、B5 待定，B6 暂缓。后文 B7、B1 和第一阶段的结果、指纹和行号对应各自历史基线。现役定义位置见[职责地图](CONTROL_RESPONSIBILITY_MAP.md)。
+
+## B2
+
+云台参考单元集中模式参考、角度映射、模式过渡插值和视觉底座规划。逐一比较 76 个 C++ 方法定义的签名及完整正文，结果相同且每个只定义一次，包含原本以空花括号实现的构造函数。19 个方法及原注释迁至新单元。300 ms 的 `kVisionInitialAcquireMaxMs` 随唯一使用者迁移。`gimbal_control.cpp` 除移除这两段外逐字节一致，因此采样、去抖、主流程、输出和变形方法位置仍在主文件。独立的额外取时也在原方法语句位置。类头文件字节一致，ARM map 中 `gimbal` 仍在 `0x20002a28`、大小 3004 B。完整方法位置、正文指纹及输入指纹见 [B2 验证证据](test-evidence/b2-reference.json)。
+
+| 文件 | 前→后（行） | 内容 |
+| --- | ---: | --- |
+| [gimbal_control.cpp](../GIMBAL/RtosTask/gimbal_control.cpp) | 2452→1917 | 保留主流程、采样、闭环、复位和发布等其余实现。 |
+| [gimbal_reference.cpp](../GIMBAL/RtosTask/gimbal_reference.cpp) | 0→544 | 集中 19 个既有方法和视觉首次捕获时限，复用原类成员及板内工具。 |
+| [Hero_gimbal.uvprojx](../GIMBAL/MDK-ARM/Hero_gimbal.uvprojx#L698-L702) | 894→899 | 新增一个 C++ 编译文件节点。 |
+| [check_controller.ps1](../tools/check_controller.ps1) | 63→67 | 云台路径显式复制、校验并链接新增实现单元，沿用完整快照检查。 |
+
+从 B7 提交归档两份完整快照。执行改前回归与构建后，将上表对象中改后版本放入第二份快照。在两个快照中分别核对 1960 个归档文件。Keil 各自将隔离副本 `RTE/_Hero_gimbal/RTE_Components.h` 的 21 处 CRLF 改为 LF，仅换行变化。主机入口分别调用各快照自带的脚本和配置。两次主机编译和执行均退出 `0`，各有两条夹具 `HostControl::mask` 名称遮蔽引发的既有 C4459，错误 0。两份 216 行轨迹逐字节一致，包含固定输入下的模式进入、禁用/接管、反馈过期与恢复、VISION 失锁宽限、发布值及时钟/临界区调用顺序。轨迹 SHA-256 为 `3cf9b7491d34bc508de11955900cc2a873ef901c22586a1452fbf16a9ed3d4ea`。
+
+两次 Hero_gimbal 全量构建均退出 `0`，错误 0、警告 0。Code/RO/RW/ZI 均为 173704/3492/536/61120 B。两份 HEX 逐字节一致，SHA-256 为 `ab415ea5abb21978acf35188ab47c49fc5f729a14ec207c6ef4f513b332c98e2`。链接输入的对象归属和调试行号随分文件变化。统一旧、新对象名后，涉及云台对象的 1082 条链接引用相同，115 条控制相关静态栈记录的机器码大小、本帧和最大深度相同。18 个迁移方法在链接器报告中归入新对象。`set_yaw_ref_from_offset` 仍有源码定义，两次链接均移除其未引用的 204 B 代码与 8 B 异常索引。
+
+| 入口 | 本帧（B） | 改前和改后的静态 Max Depth（B） |
+| --- | ---: | --- |
+| `control_task` | 24 | 2012 + Unknown Stack Size |
+| `GimbalCtrl::Update` | 776 | 1988 + Unknown Stack Size |
+| `ShooterCtrl::Update` | 672 | 1208 |
+| `GimbalCtrl::update_mode_transition` | 40 | 324 |
+| `GimbalCtrl::set_ref` | 40 | 444 |
+| `GimbalCtrl::update_vis_base_planner` | 144 | 300 |
+
+在两个快照根目录中复跑。使用 VS 2022 x64 开发者环境中的 MSVC 19.44.35217.0 和 PowerShell 7.6.9，目标构建使用 uVision 5.39.0.0 与 Arm Compiler 6.21（5ec1fd00）。
+
+```powershell
+pwsh -NoProfile -File .\tools\check_controller.ps1 -Controller gimbal -OutputDirectory $hostOutput
+Push-Location .\GIMBAL\MDK-ARM
+$arguments = '-r Hero_gimbal.uvprojx -t Hero_gimbal -j0 -o "{0}"' -f $keilLog
+$process = Start-Process D:\UV4\UV4.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+$process.ExitCode
+Pop-Location
+```
+
+实际日志在 `%TEMP%\sentry-b2-reference`。两套主机目录 `baseline-host/` 和 `candidate-host/` 各有 `compile.log`、`run.log`、`exit.log`。构建证据在 `baseline-keil.log/.exit` 和 `candidate-keil.log/.exit`，map 与静态栈 HTML 位于各自快照目标目录。测试覆盖此批生产云台入口。实机、实际耗时、栈水位和完整变形路径仍待验证。
+
+主工作区比较 1973 项，分支、HEAD、索引及全部现场状态和文件指纹一致。回退时在独立分支对 B2 提交执行 `git revert <B2提交SHA>`。
 
 ## B7
 

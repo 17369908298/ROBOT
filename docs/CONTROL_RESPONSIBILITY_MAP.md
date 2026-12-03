@@ -8,7 +8,7 @@
 
 函数表列出直接同类调用边及直接成员访问；通过 helper 的间接修改沿调用列继续查。R 表示本方法只读取该成员/状态组；W 表示写字段、复位/配置/推进所拥有的算法对象，可能读取该对象旧历史；RW 表示同一组有显式读取与更新。它不是逐语句“只写不读”的承诺。指针读取为 R，经指针发布外部快照属于外部写入，见数据合同。构造的成员初始化也计入。嵌套类型方法按自身字段列出。
 
-B1 以 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 为实施基线，已完成 12 个 ChassisCtrl 方法的文件归属整理；本地图同步更新其路径和行号，方法/成员关系不变。B7 把本板状态及 extern 声明移至 communication/control_status.hpp，并同步云台类头文件行号。B2、B3 已获授权待实施，B6 暂缓。源码位置是本次版本的定义起点，函数表内短名都在该行所属类；重复分支、调用次数与短路条件需阅读原函数，列表不表示可任意重排。静态安全/周期常量单独列为只读；局部 Inputs、计算临时量、配置值和全局 Snapshot 不混作类成员。
+B1 以 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 为实施基线，已完成 12 个 ChassisCtrl 方法的文件归属整理；本地图同步更新其路径和行号，方法/成员关系不变。B7 把本板状态及 extern 声明移至 communication/control_status.hpp，并同步云台类头文件行号。B2 将 19 个既有方法集中到云台参考单元。B3 已获授权待实施，B6 暂缓。源码位置是本次版本的定义起点，函数表内短名都在该行所属类；重复分支、调用次数与短路条件需阅读原函数，列表不表示可任意重排。静态安全/周期常量单独列为只读；局部 Inputs、计算临时量、配置值和全局 Snapshot 不混作类成员。
 
 ## 2. 对象、任务与模块依赖
 
@@ -88,7 +88,7 @@ flowchart LR
 
 ### 4.1 GimbalCtrl
 
-定义：[GIMBAL/RtosTask/gimbal_control.hpp](../GIMBAL/RtosTask/gimbal_control.hpp)、[实现](../GIMBAL/RtosTask/gimbal_control.cpp)。
+定义：[GIMBAL/RtosTask/gimbal_control.hpp](../GIMBAL/RtosTask/gimbal_control.hpp)、[主流程实现](../GIMBAL/RtosTask/gimbal_control.cpp)和[参考生成实现](../GIMBAL/RtosTask/gimbal_reference.cpp)。
 
 | 方法（定义起点） | 直接调用的同类方法 | 直接成员/状态访问 |
 | --- | --- | --- |
@@ -129,45 +129,45 @@ flowchart LR
 | `GimbalCtrl` [1038](../GIMBAL/RtosTask/gimbal_control.cpp#L1038) | — | — |
 | `Init` [1040](../GIMBAL/RtosTask/gimbal_control.cpp#L1040) | `configure_gimbal_ctrls`、`reset_pids` | W `state_`、`tf_` |
 | `configure_gimbal_ctrls` [1058](../GIMBAL/RtosTask/gimbal_control.cpp#L1058) | `update_tf_tuning`、`configure_roll_ctrl` | W `base_`、`dual_`、`manual_`、`pitch_`、`tracking_`、`vision_`、`yaw_` |
-| `set_ref` [1189](../GIMBAL/RtosTask/gimbal_control.cpp#L1189) | `set_idle_ref`、`set_manual_ref`、`set_vis_ref`、`set_sentry_ref` | — |
-| `set_idle_ref` [1217](../GIMBAL/RtosTask/gimbal_control.cpp#L1217) | `current_yaw_offset_rad`、`reset_control_outputs` | W `roll_`；RW `pitch_`、`yaw_` |
-| `set_manual_ref` [1231](../GIMBAL/RtosTask/gimbal_control.cpp#L1231) | `sync_refs_from_imus`、`apply_deadband`、`remote_channel_normalized`、`set_yaw_ref_from_global`、`set_roll_mode_ref` | R `roll_`、`state_`；RW `pitch_`、`yaw_` |
-| `set_vis_ref` [1264](../GIMBAL/RtosTask/gimbal_control.cpp#L1264) | `sync_refs_from_imus`、`set_roll_mode_ref`、`vis_lock_active`、`current_yaw_offset_rad`、`angle_error_rad`、`wrap_angle_rad`、`clamp_speed_radps`、`set_yaw_ref_from_global`、`begin_vis_init_lock_centering` | R `roll_`、`state_`；RW `pitch_`、`vision_`、`yaw_` |
-| `set_sentry_ref` [1338](../GIMBAL/RtosTask/gimbal_control.cpp#L1338) | `sync_refs_from_imus`、`set_roll_mode_ref`、`current_yaw_offset_rad`、`set_sentry_yaw_ref_from_offset` | R `roll_`、`state_`；RW `pitch_`、`sentry_`、`yaw_` |
-| `begin_mode_switch_blend` [1384](../GIMBAL/RtosTask/gimbal_control.cpp#L1384) | — | R `pitch_`、`yaw_`；W `blend_` |
-| `update_mode_switch_blend` [1413](../GIMBAL/RtosTask/gimbal_control.cpp#L1413) | `angle_error_rad` | RW `blend_`、`pitch_`、`yaw_` |
-| `current_yaw_offset_rad` [1444](../GIMBAL/RtosTask/gimbal_control.cpp#L1444) | `encoder_rel_yaw_rad` | — |
-| `set_sentry_yaw_ref_from_offset` [1450](../GIMBAL/RtosTask/gimbal_control.cpp#L1450) | `current_yaw_offset_rad` | RW `yaw_` |
-| `encoder_rel_yaw_rad` [1467](../GIMBAL/RtosTask/gimbal_control.cpp#L1467) | `angle_error_rad`、`wrap_angle_rad` | R `yaw_` |
-| `set_yaw_ref_from_global` [1478](../GIMBAL/RtosTask/gimbal_control.cpp#L1478) | `current_yaw_offset_rad`、`angle_error_rad` | R `base_`；RW `yaw_` |
-| `set_yaw_ref_from_offset` [1496](../GIMBAL/RtosTask/gimbal_control.cpp#L1496) | `current_yaw_offset_rad` | RW `yaw_` |
-| `set_refs_from_imus` [1514](../GIMBAL/RtosTask/gimbal_control.cpp#L1514) | `read_yaw_rad`、`read_pitch_rad`、`current_yaw_offset_rad` | W `pitch_`；RW `roll_`、`yaw_` |
-| `sync_refs_from_imus` [1539](../GIMBAL/RtosTask/gimbal_control.cpp#L1539) | `set_refs_from_imus`、`reset_pids` | W `state_` |
-| `AlignPath::advance` [1566](../GIMBAL/RtosTask/gimbal_control.cpp#L1566) | — | RW `base`、`yaw`、`pitch` |
-| `TransformAxis::update_integral_separation` [1573](../GIMBAL/RtosTask/gimbal_control.cpp#L1573) | — | RW `angle_pid`、`integral_separation_rad`、`integral_reset_rad` |
-| `update_tf_tuning` [1585](../GIMBAL/RtosTask/gimbal_control.cpp#L1585) | — | W `tf_` |
-| `update_tf_control` [1601](../GIMBAL/RtosTask/gimbal_control.cpp#L1601) | `reset_control_outputs`、`update_tf_tuning`、`clamp_speed_radps`、`update_roll_control` | RW `base_`、`dual_`、`pitch_`、`roll_`、`tf_`、`yaw_` |
-| `update_tf_fsm` [1724](../GIMBAL/RtosTask/gimbal_control.cpp#L1724) | `reset_tf_ctrls`、`capture_normal_sync_refs`、`tf_axes_reached`、`tf_roll_reached`、`normal_roll_ref_reached`、`angle_error_rad`、`capture_tf_refs`、`capture_normal_recovery_refs`、`AlignPath::advance`、`AlignPath::done` | R `base_`、`pitch_`、`state_`、`yaw_`；RW `roll_`、`tf_` |
-| `publish_motion_gate` [1899](../GIMBAL/RtosTask/gimbal_control.cpp#L1899) | `normal_roll_ref_reached`、`tf_axes_reached`、`tf_roll_reached` | R `tf_`；RW `state_` |
-| `capture_tf_refs` [1942](../GIMBAL/RtosTask/gimbal_control.cpp#L1942) | — | R `base_`、`pitch_`、`yaw_`；RW `roll_`、`tf_` |
-| `capture_normal_sync_refs` [1959](../GIMBAL/RtosTask/gimbal_control.cpp#L1959) | — | R `base_`、`pitch_`、`roll_`、`yaw_`；W `tf_` |
-| `capture_normal_recovery_refs` [1969](../GIMBAL/RtosTask/gimbal_control.cpp#L1969) | — | R `base_`、`pitch_`、`roll_`、`yaw_`；RW `tf_` |
-| `tf_axes_reached` [1981](../GIMBAL/RtosTask/gimbal_control.cpp#L1981) | `angle_error_rad` | R `base_`、`pitch_`、`tf_`、`yaw_` |
-| `tf_roll_reached` [1997](../GIMBAL/RtosTask/gimbal_control.cpp#L1997) | `angle_error_rad` | R `roll_` |
-| `normal_roll_ref_reached` [2005](../GIMBAL/RtosTask/gimbal_control.cpp#L2005) | `angle_error_rad` | R `roll_` |
-| `reset_tf_ctrls` [2014](../GIMBAL/RtosTask/gimbal_control.cpp#L2014) | — | W `tf_` |
-| `update_vis_base_planner` [2029](../GIMBAL/RtosTask/gimbal_control.cpp#L2029) | `record_vis_base_state_switch`、`angle_error_rad`、`clamp_speed_radps`、`wrap_angle_rad` | R `yaw_`；RW `base_`、`vision_` |
-| `record_vis_base_state_switch` [2140](../GIMBAL/RtosTask/gimbal_control.cpp#L2140) | — | RW `vision_` |
-| `reset_vis_base_planner` [2149](../GIMBAL/RtosTask/gimbal_control.cpp#L2149) | — | W `vision_` |
-| `update_vis_yaw_alignment` [2159](../GIMBAL/RtosTask/gimbal_control.cpp#L2159) | `current_yaw_offset_rad`、`wrap_angle_rad` | R `base_`、`state_`、`yaw_`；RW `vision_` |
-| `begin_vis_init_lock_centering` [2177](../GIMBAL/RtosTask/gimbal_control.cpp#L2177) | `record_vis_base_state_switch` | R `yaw_`；W `vision_` |
-| `publish_control` [2195](../GIMBAL/RtosTask/gimbal_control.cpp#L2195) | `clamp_speed_radps`、`publish_vision_tracking_status` | R `base_`、`pitch_`、`state_`、`tf_`；RW `roll_`、`yaw_` |
-| `publish_vision_tracking_status` [2288](../GIMBAL/RtosTask/gimbal_control.cpp#L2288) | `vis_lock_active` | R `blend_`、`state_`、`tf_`、`vision_`；RW `tracking_` |
-| `publish_heading` [2321](../GIMBAL/RtosTask/gimbal_control.cpp#L2321) | `wrap_angle_rad` | RW `state_` |
-| `publish_yaw_joint` [2346](../GIMBAL/RtosTask/gimbal_control.cpp#L2346) | — | RW `state_` |
-| `publish_stop` [2361](../GIMBAL/RtosTask/gimbal_control.cpp#L2361) | `reset_pids`、`publish_control` | R `state_`；RW `sentry_` |
-| `GetVofaData` [2376](../GIMBAL/RtosTask/gimbal_control.cpp#L2376) | `wrap_angle_rad` | R `base_`、`dual_`、`pitch_`、`state_`、`tf_`、`tracking_`、`vision_`、`yaw_` |
-| `GetTrackingVofaData` [2440](../GIMBAL/RtosTask/gimbal_control.cpp#L2440) | — | R `tracking_` |
+| `set_ref` [11](../GIMBAL/RtosTask/gimbal_reference.cpp#L11) | `set_idle_ref`、`set_manual_ref`、`set_vis_ref`、`set_sentry_ref` | — |
+| `set_idle_ref` [39](../GIMBAL/RtosTask/gimbal_reference.cpp#L39) | `current_yaw_offset_rad`、`reset_control_outputs` | W `roll_`；RW `pitch_`、`yaw_` |
+| `set_manual_ref` [53](../GIMBAL/RtosTask/gimbal_reference.cpp#L53) | `sync_refs_from_imus`、`apply_deadband`、`remote_channel_normalized`、`set_yaw_ref_from_global`、`set_roll_mode_ref` | R `roll_`、`state_`；RW `pitch_`、`yaw_` |
+| `set_vis_ref` [86](../GIMBAL/RtosTask/gimbal_reference.cpp#L86) | `sync_refs_from_imus`、`set_roll_mode_ref`、`vis_lock_active`、`current_yaw_offset_rad`、`angle_error_rad`、`wrap_angle_rad`、`clamp_speed_radps`、`set_yaw_ref_from_global`、`begin_vis_init_lock_centering` | R `roll_`、`state_`；RW `pitch_`、`vision_`、`yaw_` |
+| `set_sentry_ref` [160](../GIMBAL/RtosTask/gimbal_reference.cpp#L160) | `sync_refs_from_imus`、`set_roll_mode_ref`、`current_yaw_offset_rad`、`set_sentry_yaw_ref_from_offset` | R `roll_`、`state_`；RW `pitch_`、`sentry_`、`yaw_` |
+| `begin_mode_switch_blend` [206](../GIMBAL/RtosTask/gimbal_reference.cpp#L206) | — | R `pitch_`、`yaw_`；W `blend_` |
+| `update_mode_switch_blend` [235](../GIMBAL/RtosTask/gimbal_reference.cpp#L235) | `angle_error_rad` | RW `blend_`、`pitch_`、`yaw_` |
+| `current_yaw_offset_rad` [266](../GIMBAL/RtosTask/gimbal_reference.cpp#L266) | `encoder_rel_yaw_rad` | — |
+| `set_sentry_yaw_ref_from_offset` [272](../GIMBAL/RtosTask/gimbal_reference.cpp#L272) | `current_yaw_offset_rad` | RW `yaw_` |
+| `encoder_rel_yaw_rad` [289](../GIMBAL/RtosTask/gimbal_reference.cpp#L289) | `angle_error_rad`、`wrap_angle_rad` | R `yaw_` |
+| `set_yaw_ref_from_global` [300](../GIMBAL/RtosTask/gimbal_reference.cpp#L300) | `current_yaw_offset_rad`、`angle_error_rad` | R `base_`；RW `yaw_` |
+| `set_yaw_ref_from_offset` [318](../GIMBAL/RtosTask/gimbal_reference.cpp#L318) | `current_yaw_offset_rad` | RW `yaw_` |
+| `set_refs_from_imus` [336](../GIMBAL/RtosTask/gimbal_reference.cpp#L336) | `read_yaw_rad`、`read_pitch_rad`、`current_yaw_offset_rad` | W `pitch_`；RW `roll_`、`yaw_` |
+| `sync_refs_from_imus` [361](../GIMBAL/RtosTask/gimbal_reference.cpp#L361) | `set_refs_from_imus`、`reset_pids` | W `state_` |
+| `AlignPath::advance` [1204](../GIMBAL/RtosTask/gimbal_control.cpp#L1204) | — | RW `base`、`yaw`、`pitch` |
+| `TransformAxis::update_integral_separation` [1211](../GIMBAL/RtosTask/gimbal_control.cpp#L1211) | — | RW `angle_pid`、`integral_separation_rad`、`integral_reset_rad` |
+| `update_tf_tuning` [1223](../GIMBAL/RtosTask/gimbal_control.cpp#L1223) | — | W `tf_` |
+| `update_tf_control` [1239](../GIMBAL/RtosTask/gimbal_control.cpp#L1239) | `reset_control_outputs`、`update_tf_tuning`、`clamp_speed_radps`、`update_roll_control` | RW `base_`、`dual_`、`pitch_`、`roll_`、`tf_`、`yaw_` |
+| `update_tf_fsm` [1362](../GIMBAL/RtosTask/gimbal_control.cpp#L1362) | `reset_tf_ctrls`、`capture_normal_sync_refs`、`tf_axes_reached`、`tf_roll_reached`、`normal_roll_ref_reached`、`angle_error_rad`、`capture_tf_refs`、`capture_normal_recovery_refs`、`AlignPath::advance`、`AlignPath::done` | R `base_`、`pitch_`、`state_`、`yaw_`；RW `roll_`、`tf_` |
+| `publish_motion_gate` [1537](../GIMBAL/RtosTask/gimbal_control.cpp#L1537) | `normal_roll_ref_reached`、`tf_axes_reached`、`tf_roll_reached` | R `tf_`；RW `state_` |
+| `capture_tf_refs` [1580](../GIMBAL/RtosTask/gimbal_control.cpp#L1580) | — | R `base_`、`pitch_`、`yaw_`；RW `roll_`、`tf_` |
+| `capture_normal_sync_refs` [1597](../GIMBAL/RtosTask/gimbal_control.cpp#L1597) | — | R `base_`、`pitch_`、`roll_`、`yaw_`；W `tf_` |
+| `capture_normal_recovery_refs` [1607](../GIMBAL/RtosTask/gimbal_control.cpp#L1607) | — | R `base_`、`pitch_`、`roll_`、`yaw_`；RW `tf_` |
+| `tf_axes_reached` [1619](../GIMBAL/RtosTask/gimbal_control.cpp#L1619) | `angle_error_rad` | R `base_`、`pitch_`、`tf_`、`yaw_` |
+| `tf_roll_reached` [1635](../GIMBAL/RtosTask/gimbal_control.cpp#L1635) | `angle_error_rad` | R `roll_` |
+| `normal_roll_ref_reached` [1643](../GIMBAL/RtosTask/gimbal_control.cpp#L1643) | `angle_error_rad` | R `roll_` |
+| `reset_tf_ctrls` [1652](../GIMBAL/RtosTask/gimbal_control.cpp#L1652) | — | W `tf_` |
+| `update_vis_base_planner` [380](../GIMBAL/RtosTask/gimbal_reference.cpp#L380) | `record_vis_base_state_switch`、`angle_error_rad`、`clamp_speed_radps`、`wrap_angle_rad` | R `yaw_`；RW `base_`、`vision_` |
+| `record_vis_base_state_switch` [491](../GIMBAL/RtosTask/gimbal_reference.cpp#L491) | — | RW `vision_` |
+| `reset_vis_base_planner` [500](../GIMBAL/RtosTask/gimbal_reference.cpp#L500) | — | W `vision_` |
+| `update_vis_yaw_alignment` [510](../GIMBAL/RtosTask/gimbal_reference.cpp#L510) | `current_yaw_offset_rad`、`wrap_angle_rad` | R `base_`、`state_`、`yaw_`；RW `vision_` |
+| `begin_vis_init_lock_centering` [528](../GIMBAL/RtosTask/gimbal_reference.cpp#L528) | `record_vis_base_state_switch` | R `yaw_`；W `vision_` |
+| `publish_control` [1660](../GIMBAL/RtosTask/gimbal_control.cpp#L1660) | `clamp_speed_radps`、`publish_vision_tracking_status` | R `base_`、`pitch_`、`state_`、`tf_`；RW `roll_`、`yaw_` |
+| `publish_vision_tracking_status` [1753](../GIMBAL/RtosTask/gimbal_control.cpp#L1753) | `vis_lock_active` | R `blend_`、`state_`、`tf_`、`vision_`；RW `tracking_` |
+| `publish_heading` [1786](../GIMBAL/RtosTask/gimbal_control.cpp#L1786) | `wrap_angle_rad` | RW `state_` |
+| `publish_yaw_joint` [1811](../GIMBAL/RtosTask/gimbal_control.cpp#L1811) | — | RW `state_` |
+| `publish_stop` [1826](../GIMBAL/RtosTask/gimbal_control.cpp#L1826) | `reset_pids`、`publish_control` | R `state_`；RW `sentry_` |
+| `GetVofaData` [1841](../GIMBAL/RtosTask/gimbal_control.cpp#L1841) | `wrap_angle_rad` | R `base_`、`dual_`、`pitch_`、`state_`、`tf_`、`tracking_`、`vision_`、`yaw_` |
+| `GetTrackingVofaData` [1905](../GIMBAL/RtosTask/gimbal_control.cpp#L1905) | — | R `tracking_` |
 | `mode` [53](../GIMBAL/RtosTask/gimbal_control.hpp#L53) | — | R `state_` |
 | `AlignPath::done` [127](../GIMBAL/RtosTask/gimbal_control.hpp#L127) | — | R `base`、`yaw`、`pitch` |
 
@@ -414,8 +414,8 @@ flowchart LR
 | 定义位置 | 工具/对象 | 依赖、状态或拆分约束 |
 | --- | --- | --- |
 | gimbal_control.cpp:18–65 | GimbalTransformTuning、volatile gimbal_tf_tuning、valid_tuning_value、read_tf_target_rad、两个 apply_tf_pid_config 重载 | 原有 Watch 结构和全局符号；数值助手本身无持久状态，apply 重载会写入传入 PID。roll、publish_control、transform 共用，不能复制类型/变量或随意缓存字段。 |
-| gimbal_control.cpp:1553–1563 | plan_tf_axis | 修改传入轨迹，依赖 roll trajectory 配置；随变形捕获方法一起归属。 |
-| gimbal_control.cpp:2025 | kVisionInitialAcquireMaxMs=300 | 编译期捕获最长时限；随视觉参考规划使用者移动，数值不变。 |
+| gimbal_control.cpp:1191–1201 | plan_tf_axis | 修改传入轨迹，依赖 roll trajectory 配置；随变形捕获方法一起归属。 |
+| gimbal_reference.cpp:376 | kVisionInitialAcquireMaxMs=300 | 编译期捕获最长时限；随视觉参考规划使用者移动，数值不变。 |
 | gimbal_control.hpp 的 OnmiGimbalDetail | DT7_CH_*、clamp_by_abs_limit、shortest_setpoint_rad | 现有内联数值助手；前者用于 Update/反馈/参考/选择，后两者用于闭环、参考和输出。无新运行对象。 |
 | shooter_control.cpp:10–26 | 三个 kDt7Ch 常量、dial_output_angle_deg、dial_output_speed_rpm | 无持久状态；拨盘反馈轴换算被 Update、参考/PID、恢复和诊断共用。若拆文件，用一个板内声明/定义，不复制公式，不添加新的控制类。 |
 | chassis_command.cpp:7–29 | apply_remote_deadband | 仅读取 chassis_cfg 参数，对输入按原有死区重新缩放。 |
