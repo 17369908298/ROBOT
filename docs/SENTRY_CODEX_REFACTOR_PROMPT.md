@@ -38,7 +38,7 @@
 重点核对以下基线文件在当前 HEAD 的实际情况：
 
 - `CHASSIS/RtosTask/control_task.cpp`、`chassis_command.cpp`、`chassis_control.cpp`、`chassis_control_motion.cpp`、`chassis_odometry.cpp`。B1 仅完成 `ChassisCtrl` 实现分文件，其他批次须按当次授权。
-- `GIMBAL/RtosTask/control_task.cpp`、`gimbal_control.cpp/.hpp`、`gimbal_reference.cpp`、`GIMBAL/communication/control_status.hpp`、`shooter_control.cpp/.hpp`（涉及专用功能的实现默认冻结，只记录文件、边界与维护风险）。
+- `GIMBAL/RtosTask/control_task.cpp`、`gimbal_control.cpp/.hpp`、`gimbal_reference.cpp`、`gimbal_loops.cpp`、`gimbal_tuning.hpp`、`GIMBAL/communication/control_status.hpp`、`shooter_control.cpp/.hpp`（涉及专用功能的实现默认冻结，只记录文件、边界与维护风险）。
 - 两板 `can_send_task.cpp`、`remote_task.cpp`、`robot_config.hpp`、实际参数配置文件。
 - 两板 `communication/robot_data.hpp`、现行通信实现、应用级 `shared/`。
 - `shared/sentry_fsm.hpp`、现有状态机包装与 `tests/control_checks.cpp`。

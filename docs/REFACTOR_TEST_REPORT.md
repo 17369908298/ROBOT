@@ -1,6 +1,56 @@
 # SENTRY 统一测试报告
 
-最新批次 **B2：云台参考生成分文件** 已在独立工作树完成，以已审核的 B7 提交 `8c66280a09d1fa99fd7302f683a3ce35f7b29c66` 为基线。B3 已获授权待实施，B4、B5 待定，B6 暂缓。后文 B7、B1 和第一阶段的结果、指纹和行号对应各自历史基线。现役定义位置见[职责地图](CONTROL_RESPONSIBILITY_MAP.md)。
+最新批次 **B3：云台闭环、配置与复位分文件** 已完成本地软件验证，实施基线为 B2 提交 `f2214188b9371909531f65dd2fcfe57f27c19da5`。本轮 B7、B2、B3 完成应用文件职责组织。B4、B5 未实施，B6 暂缓。后文各批次的行号、指纹和结果对应各自历史版本。当前源码位置见[职责地图](CONTROL_RESPONSIBILITY_MAP.md)。
+
+## B3
+
+在 [gimbal_loops.cpp](../GIMBAL/RtosTask/gimbal_loops.cpp) 集中 14 个既有闭环、反馈换算、配置和复位方法。改前与改后逐一比较 76 个 C++ 方法定义，全部签名和正文一致，包含原构造函数。主流程中的采样、状态转换、保护、实际施加量回写、状态发布以及全部变形逻辑保留原调用位置；参考单元和类声明逐字节一致。方法位置、正文指纹和迁移清单见 [B3 验证证据](test-evidence/b3-loops.json)。
+
+| 文件 | 前→后（行） | 内容 |
+| --- | ---: | --- |
+| [gimbal_control.cpp](../GIMBAL/RtosTask/gimbal_control.cpp) | 1917→1402 | 保留入口、变形及输出发布。单一定义 volatile Watch 内容和共享取值函数。 |
+| [gimbal_loops.cpp](../GIMBAL/RtosTask/gimbal_loops.cpp) | 0→510 | 云台常规闭环，反馈换算，roll 执行和配置，以及复位路径。 |
+| [gimbal_tuning.hpp](../GIMBAL/RtosTask/gimbal_tuning.hpp) | 0→28 | 原样承接 Watch 类型、默认初始化和板内声明。 |
+| [Hero_gimbal.uvprojx](../GIMBAL/MDK-ARM/Hero_gimbal.uvprojx#L703-L707) | 899→904 | 新增一个 C++ 编译节点。 |
+| [check_controller.ps1](../tools/check_controller.ps1) | 67→68 | 显式复制和校验云台闭环单元及 Watch 头，链接闭环单元。 |
+
+Watch 类型和初始化表达式逐字一致。`gimbal_tf_tuning` 由 `gimbal_control.o` 提供唯一的 ARM 数据符号，地址 `0x20000168`，大小 156 B。输入对象 `.data.gimbal_tf_tuning` 的 156 个初始字节和 4 B 对齐相同。ARM `fromelf --fieldoffsets` 两边均退出 `0`，Watch 的 48 条字段偏移记录和 `GimbalCtrl` 的 718 条字段偏移记录相同，后者仍为 3004 B。所有 volatile 读取对应相同原方法语句及原分支。roll 与发布共用主实现定义的 `OnmiGimbalDetail::valid_tuning_value`，函数签名与正文保留现有取值策略。
+
+从 B2 提交归档两份完整快照，先执行改前验证，再将上表中的五个文件写入第二份快照。各自核对 1962 个归档文件。Keil 在两个隔离副本各自把 `RTE/_Hero_gimbal/RTE_Components.h` 的 21 处 CRLF 转为 LF。主机入口使用各自快照的脚本、生产源、头和夹具。MSVC 19.44.35217.0 x64、PowerShell 7.6.9 下，两次主机编译与运行都退出 `0`，每次 0 错误、两条既有夹具 C4459，216 行轨迹逐字节一致。固定输入与观测沿用 B2，包括模式、接管、时效、恢复、VISION 失锁宽限、数值、发布和调用标记。轨迹 SHA-256 为 `3cf9b7491d34bc508de11955900cc2a873ef901c22586a1452fbf16a9ed3d4ea`。
+
+uVision 5.39.0.0 与 Arm Compiler 6.21（armclang 5ec1fd00、fromelf 5ec1f200）下，两次 `Hero_gimbal` 重建均退出 `0`，0 错误、0 警告。Code/RO/RW/ZI 均为 173704/3492/536/61120 B。镜像的 177536 个加载地址一致，其中 12291 个地址上的字节值发生变化。链接映射中，1571 个同名 Thumb 代码符号的大小一致，其中 72 个执行地址变化。改前 HEX SHA-256 为 `ab415ea5abb21978acf35188ab47c49fc5f729a14ec207c6ef4f513b332c98e2`，改后为 `cddafebf96377c1b1bb35129240fb64e942f747ed510009cdd61465e2620da42`。
+
+对每个代码符号按函数内偏移比较反汇编和 HEX 字节，55 个符号出现指令编码差异。262 条 `BL` 指向相同的符号目标，包括共享取值助手的等义链接名变化。另有一条 `MOV` 低半字变化，与未变的 `MOVT` 组合后仍指向 `BoardTask` 回调，地址由 `0x080148d9` 变为 `0x08014881`。其余按符号偏移对齐的指令及函数内字节相同，比较范围之外的加载字节相同。另按调用者与目标符号核对 444 条云台方法链接引用，均匹配。该比较以链接符号和指令定位差异，实机验证仍待执行。
+
+116 条控制相关静态栈记录的机器码大小、本帧大小和最大深度全数一致，包含 14 个迁移方法。下表保留链接器 `Unknown Stack Size`。
+
+| 入口 | 本帧（B） | 改前和改后的静态 Max Depth（B） |
+| --- | ---: | --- |
+| `control_task` | 24 | 2012 + Unknown Stack Size |
+| `GimbalCtrl::Update` | 776 | 1988 + Unknown Stack Size |
+| `GimbalCtrl::update_control` | 352 | 1212 + Unknown Stack Size |
+| `GimbalCtrl::reset_pids` | 40 | 284 |
+| `GimbalCtrl::update_roll_control` | 120 | 860 + Unknown Stack Size |
+| `GimbalCtrl::configure_gimbal_ctrls` | 520 | 656 |
+| `OnmiGimbalDetail::valid_tuning_value` | 20 | 20 |
+
+在每个快照根目录运行。布局与反汇编使用各自构建出的 AXF，两次工具调用在两边都退出 `0`。
+
+```powershell
+pwsh -NoProfile -File .\tools\check_controller.ps1 -Controller gimbal -OutputDirectory $hostOutput
+Push-Location .\GIMBAL\MDK-ARM
+$arguments = '-r Hero_gimbal.uvprojx -t Hero_gimbal -j0 -o "{0}"' -f $keilLog
+$process = Start-Process D:\UV4\UV4.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+$process.ExitCode
+$axf = '.\Hero_gimbal\Hero_gimbal.axf'
+& D:\ARM\ARMCLANG\bin\fromelf.exe --fieldoffsets --output $layoutLog $axf
+& D:\ARM\ARMCLANG\bin\fromelf.exe --text -c --output $disassemblyLog $axf
+Pop-Location
+```
+
+日志在 `%TEMP%\sentry-b3-loops`。主机目录为 `baseline-host/` 和 `candidate-host/`，原始构建日志和退出码为 `baseline-keil.log/.exit`、`candidate-keil.log/.exit`，ARM 字段偏移为 `*-fieldoffsets.txt/.exit`，反汇编为 `*-disassembly.txt/.exit`。各快照的云台目标目录中还有链接 map 和静态栈 HTML。运行时栈水位、在线 Watch 调参行为、完整变形路径、实机任务耗时以及模型与整定来源仍待核实。
+
+主工作区比对 1973 项，分支、HEAD、索引与文件状态一致。隔离分支可用 `git revert <B3提交SHA>` 独立回退本批，B3 SHA 可用 `git log -1 --format=%H -- GIMBAL/RtosTask/gimbal_loops.cpp` 定位。本轮若整体回退，按 B3、B2、B7 顺序应用各自的反向提交。B2 使用 `git revert f2214188b9371909531f65dd2fcfe57f27c19da5`，B7 使用 `git revert 8c66280a09d1fa99fd7302f683a3ce35f7b29c66`。早期独立 B1 提交为 `65f6ffcc49e67e5cc21c6ed8b9b935033675103c`，其验收与回退见历史 B1 节。
 
 ## B2
 

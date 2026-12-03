@@ -1,6 +1,6 @@
 # SENTRY 控制模型与人工维护指南
 
-基线：`fbe222fd2022b95911e5f765cd27da241509f348`。本说明同步 B1 的底盘职责分文件、B2 的[云台参考生成单元](../GIMBAL/RtosTask/gimbal_reference.cpp)，以及 B7 的[云台板内状态声明](../GIMBAL/communication/control_status.hpp#L9-L43)。模型和参数沿用原实现。本说明从当前实现复述数学关系，用于人工追踪，不替换算法，不证明机械模型准确或闭环稳定。公式用精简符号表达；分支、异常、限幅及浮点求值顺序仍以所引源码为准。库文件均只读。
+基线：`fbe222fd2022b95911e5f765cd27da241509f348`。本说明同步 B1 的底盘职责分文件、B2 的[云台参考生成单元](../GIMBAL/RtosTask/gimbal_reference.cpp)、B3 的[云台闭环实现](../GIMBAL/RtosTask/gimbal_loops.cpp)，以及 B7 的[云台板内状态声明](../GIMBAL/communication/control_status.hpp#L9-L43)。模型和参数沿用原实现。本说明从当前实现复述数学关系，用于人工追踪，不替换算法，不证明机械模型准确或闭环稳定。公式用精简符号表达；分支、异常、限幅及浮点求值顺序仍以所引源码为准。库文件均只读。
 
 ## 1. 先确定轴、单位和坐标
 
@@ -18,7 +18,7 @@
 | 摩擦轮 | 驱动转子 rpm；三目标分别 8000/-8000/8000 | 轮旋转方向来自安装映射，不将负目标改成绝对值闭环。 |
 | 原始电流 raw | 协议/驱动命令计数，不是 A 或 N·m | 数值相同不代表不同电机同力矩；需各自电流标度和 Kt。 |
 
-依据：两板 `can_send_task.cpp`，`GIMBAL/RtosTask/gimbal_control.cpp:296–336,972–1036,1786–1824`，`GIMBAL/RtosTask/gimbal_reference.cpp:266–334`，`GIMBAL/RtosTask/shooter_control.cpp:16–26`。IMU 通用快照保留 deg、deg/s、m/s²；控制入口按所用轴转为 rad/rad/s。
+依据：两板 `can_send_task.cpp`，`GIMBAL/RtosTask/gimbal_loops.cpp:240–280,370–379`，`GIMBAL/RtosTask/gimbal_control.cpp:599–653,1271–1309`，`GIMBAL/RtosTask/gimbal_reference.cpp:266–334`，`GIMBAL/RtosTask/shooter_control.cpp:16–26`。IMU 通用快照保留 deg、deg/s、m/s²；控制入口按所用轴转为 rad/rad/s。
 
 ### 角度与时间约定
 
@@ -115,13 +115,13 @@ Coulomb 对参考速度先去 reference_speed_deadband，再以 Tc*tanh(effectiv
 
 相对速度首先为两 IMU 陀螺之差；reaction_ff 的目标可概括为 `comp_gain*tau_small + inertia_gain*J_coupled*filtered_relative_accel`，随后限幅、低通、变化率限制。代码在 VISION/SENTRY 启用，其他模式复位。补偿符号由现实现决定，不能凭“反作用”一词整体取负。（`dual_yaw_control.hpp:593–715`）
 
-大 yaw 扰动观测使用速度误差及名义惯量/阻尼推进，输出 `-comp_gain*estimated_disturbance`；调用时 known_dist 为反作用量的负值，先前基座 PID/反作用已各有位置。两种补偿不是可合并的同一个“扰动项”。其增益、耦合惯量、滤波带宽和极性依据待确认。（`gimbal_control.cpp:231–264`，`dual_yaw_control.hpp:507–580`）
+大 yaw 扰动观测使用速度误差及名义惯量/阻尼推进，输出 `-comp_gain*estimated_disturbance`；调用时 known_dist 为反作用量的负值，先前基座 PID/反作用已各有位置。两种补偿不是可合并的同一个“扰动项”。其增益、耦合惯量、滤波带宽和极性依据待确认。（`gimbal_loops.cpp:175–208`，`dual_yaw_control.hpp:507–580`）
 
 ### 4.4 roll 阻抗与变形
 
 roll 轨迹输出位置/速度/加速度。阻抗合成包括 `K*angle_error(ref,encoder)`、重力 `G*cos(angle+offset)`、惯性项、扰动补偿和固定偏置；阻尼项为 `D*(ref_speed-feedback_speed)`。库先限制总力矩，再扣回阻尼得到 MIT 前馈，驱动负责速度阻尼部分，所以不能再次把完整阻尼力矩重复加到 FF。正常姿态下还有刚度恢复斜率及观测器历史。（`roll_control.hpp:245–315`）
 
-变形并非一个统一位置 PID：base 角度 PID→MIT 速度/Kd；小 yaw 编码器角度 PID→速度 PID→电流；pitch 编码器角度 PID→MIT 速度/Kd+重力；roll 按既有轨迹/阻抗执行。到位要求轨迹、角误差、速度以及稳定计数，阶段超时 3000 ms 进入故障。手动正常恢复与导航正常恢复的到位判据不同，机械路径和保护不可在“归一接口”时消除。（`gimbal_control.cpp:1239–1658`）
+变形并非一个统一位置 PID：base 角度 PID→MIT 速度/Kd；小 yaw 编码器角度 PID→速度 PID→电流；pitch 编码器角度 PID→MIT 速度/Kd+重力；roll 按既有轨迹/阻抗执行。到位要求轨迹、角误差、速度以及稳定计数，阶段超时 3000 ms 进入故障。手动正常恢复与导航正常恢复的到位判据不同，机械路径和保护不可在“归一接口”时消除。（`gimbal_control.cpp:724–1143`）
 
 ## 5. 发射模型、许可与生命周期
 
