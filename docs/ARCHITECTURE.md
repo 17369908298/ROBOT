@@ -1,6 +1,6 @@
 # SENTRY 双板维护索引
 
-第二阶段审查基线为 `fbe222fd2022b95911e5f765cd27da241509f348`。新增[职责地图](CONTROL_RESPONSIBILITY_MAP.md)、[数据采样合同](CONTROL_DATA_DEPENDENCIES.md)、[模型维护指南](CONTROL_MODEL_GUIDE.md)与[待人工确认的实施批次](PHASE2_MAINTAINABILITY_REVIEW.md)。它们是审查交付，后续代码改造尚未实施。
+第二阶段审查基线为 `fbe222fd2022b95911e5f765cd27da241509f348`。新增[职责地图](CONTROL_RESPONSIBILITY_MAP.md)、[数据采样合同](CONTROL_DATA_DEPENDENCIES.md)、[模型维护指南](CONTROL_MODEL_GUIDE.md)与[待人工确认的实施批次](PHASE2_MAINTAINABILITY_REVIEW.md)。B1 已按 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 基线完成底盘运动执行分文件与必要回归；B2–B7 尚未实施。B1 结果并入[统一测试报告](REFACTOR_TEST_REPORT.md#b1)。
 
 本索引以 `56b05af5f619fec9e92d00defb414a8cf76b13db` 为初始基线，反映 P1–P4 软件整理后的源码与 Keil 工程。构建、生产入口回归及现场待验事项集中在 [统一测试报告](REFACTOR_TEST_REPORT.md)。
 
@@ -8,7 +8,7 @@
 
 | 工程或层 | 当前入口和活动文件 |
 | --- | --- |
-| 底盘 | `CHASSIS/MDK-ARM/Board_C_F407.uvprojx:10–20` 的 `Board_C_F407` 对应 STM32F407IGHx。工程在第 342–344 行定义 `SENTRY_CHASSIS` 和应用、封装库及生成代码 include 路径，第 716–741 行列入任务入口、底盘指令、控制及里程计实现，第 751–761 行列入裁判解析、板级状态定义和共用板间实现。 |
+| 底盘 | `CHASSIS/MDK-ARM/Board_C_F407.uvprojx:10–20` 的 `Board_C_F407` 对应 STM32F407IGHx。工程在第 342–344 行定义 `SENTRY_CHASSIS` 和应用、封装库及生成代码 include 路径，第 716–746 行列入任务入口、底盘指令、控制及里程计实现，第 728–731 行新增 `chassis_control_motion.cpp`，第 756–766 行列入裁判解析、板级状态定义和共用板间实现。 |
 | 云台 | `GIMBAL/MDK-ARM/Hero_gimbal.uvprojx:10–20` 的 `Hero_gimbal` 对应 STM32F427IIHx。第 342–344 行定义 `SENTRY_GIMBAL` 和 include 路径，第 686–706 行列入任务、云台及发射机构实现，第 796–806 行列入上位机、板级状态定义和共用板间实现。第 762–786 行的配置头随应用引用生效，无独立编译单元。 |
 | 共用应用层 | `shared/boards_communication.cpp:24–54` 依板宏选收发方向并做协议布局断言。帧常量位于 `shared/board_wire.hpp:9–30`，UART 适配与 DT7 快照助手分别在 `shared/uart_support.hpp`、`shared/dt7_snapshot.hpp`。两板各自定义 `sentry_data`（`CHASSIS/communication/robot_state.cpp:2`、`GIMBAL/communication/robot_state.cpp:2`）。 |
 | 独立封装库与生成层 | 两板各自从自身 `user/core` 引入 Alg、BSP、HAL 等。应用任务调用本板库，库与生成代码的边界可从两板工程的 include 路径及文件清单追查。两板源文件分别经过各工程的 `Core`、`Drivers`、`Middlewares`、`USB_DEVICE` 配置。 |
@@ -35,11 +35,11 @@
 
 | 数据 | 生产者、消费者和约束 |
 | --- | --- |
-| `remote`、`main_imu`、`big_imu` | 云台 DT7 UART 回调生成遥控快照并留存板间转发样本。云台两个 IMU 回调分别发布反馈，拒绝重复时间及非有限角度、角速度、四元数。底盘从板间帧导入遥控并在 `ChassisCmd` 和 `ChassisCtrl` 检查新鲜度或允许条件（`GIMBAL/RtosTask/remote_task.cpp:47–87,110–115`，`shared/boards_communication.cpp:249–256`，`CHASSIS/RtosTask/chassis_command.cpp:222–249`，`CHASSIS/RtosTask/chassis_control.cpp:102–115,550–556`）。 |
+| `remote`、`main_imu`、`big_imu` | 云台 DT7 UART 回调生成遥控快照并留存板间转发样本。云台两个 IMU 回调分别发布反馈，拒绝重复时间及非有限角度、角速度、四元数。底盘从板间帧导入遥控并在 `ChassisCmd` 和 `ChassisCtrl` 检查新鲜度或允许条件（`GIMBAL/RtosTask/remote_task.cpp:47–87,110–115`，`shared/boards_communication.cpp:249–256`，`CHASSIS/RtosTask/chassis_command.cpp:222–249`，`CHASSIS/RtosTask/chassis_control.cpp:100–127,150–155`）。 |
 | `host`、`host_pose`、`vision` | 云台任务 `Consume` 分别导入速度、姿态和视觉，姿态单独记录新鲜度。云台控制采集这些通道。速度沿板间链路供底盘仲裁，姿态由云台本地消费。会话失效清除主机速度及姿态（`GIMBAL/communication/host_communication.cpp:45–133,262–305`，`GIMBAL/RtosTask/gimbal_control.cpp:426–453,952–969`，`shared/boards_communication.cpp:247–258,350–358`，`CHASSIS/RtosTask/chassis_command.cpp:59–66,75–95,222–228`）。 |
 | `referee`、`referee_match`、`match_task` | 底盘裁判回调解析并分别发布一般裁判数据、比赛阶段、HP 和补给来源时间。底盘指令计算并发布任务，板间链路导入云台，云台上位机上报检查任务有效性和源时间（`CHASSIS/communication/referee_communication.cpp:45–98`，`CHASSIS/RtosTask/chassis_command.cpp:167–207`，`shared/boards_communication.cpp:218–245`，`GIMBAL/communication/host_communication.cpp:148–153`）。 |
 | `heading`、`yaw_joint`、`odometry` | 云台控制发布底座航向和关节反馈，底盘导入后分别供里程计和指令／控制使用。底盘指令跟随分支单独读取 yaw 关节快照。底盘 `ChassisOdom::publish` 发布里程计，云台从板间导入（`GIMBAL/RtosTask/gimbal_control.cpp:2321–2359`，`shared/boards_communication.cpp:237–258`，`CHASSIS/RtosTask/chassis_odometry.cpp:39–85,234–240`，`CHASSIS/RtosTask/chassis_command.cpp:138–153`）。 |
-| `motion_command`、电机反馈与命令 | 底盘 `ChassisCmd::Update` 按当前时间、遥控、主机的顺序采样，更新任务状态并选择指令来源，最后发布。同任务中的 `ChassisCtrl::Update` 重新采集并做独立输出保护。云台 `GimbalCtrl`、`ShooterCtrl` 同任务按顺序更新，CAN 任务消费命令，反馈和设备状态分开发布（`CHASSIS/RtosTask/chassis_command.cpp:59–119,222–228`，`CHASSIS/RtosTask/chassis_control.cpp:56–115`，`GIMBAL/RtosTask/control_task.cpp:65–68`，`GIMBAL/RtosTask/can_send_task.cpp:56–112,116–145`）。 |
+| `motion_command`、电机反馈与命令 | 底盘 `ChassisCmd::Update` 按当前时间、遥控、主机的顺序采样，更新任务状态并选择指令来源，最后发布。同任务中的 `ChassisCtrl::Update` 重新采集并做独立输出保护。云台 `GimbalCtrl`、`ShooterCtrl` 同任务按顺序更新，CAN 任务消费命令，反馈和设备状态分开发布（`CHASSIS/RtosTask/chassis_command.cpp:59–119,222–228`，`CHASSIS/RtosTask/chassis_control.cpp:54–110`，`GIMBAL/RtosTask/control_task.cpp:65–68`，`GIMBAL/RtosTask/can_send_task.cpp:56–112,116–145`）。 |
 
 `Snapshot<T>::read/publish` 保存 PRIMASK、在中断屏蔽区复制并恢复原状态，保护单通道读写。不同快照存在各自的时间戳和采样点。板间 `Import` 按各通道源时间去重并恢复本地时间，`ClearPeerSamples` 按板角色作废已导入数据。后续抽取读写边界时要保持此顺序和独立失效语义。（`CHASSIS/communication/robot_data.hpp:519–539`、`GIMBAL/communication/robot_data.hpp:509–529`、`shared/boards_communication.cpp:163–179,218–229`。）
 
@@ -48,7 +48,7 @@
 | 层 | 状态与控制权 | 独立限制 |
 | --- | --- | --- |
 | 底盘比赛与指令 | `MatchTaskFSM` 维护比赛阶段、生命检查和任务，`ChassisCmd::Update` 选择停止、手动或导航来源。调试路径用底盘就绪决定导航许可，正式路径另看裁判阶段、HP 新鲜度及裁判输出许可。导航样本还需满足任务转换后的独立源时间条件。 | `ChassisCmd` 生成并发布指令。实际电机输出由下一层审核。（`shared/sentry_fsm.hpp:70–103,106–177`，`CHASSIS/RtosTask/chassis_command.cpp:59–119,167–207`。） |
-| 底盘执行 | `ChassisCtrl::Update` 按遥控选择 STOP、FOLLOW、NO_FOLLOW 或 AUTO。只有指令来源匹配当前模式时才进入轮速执行。功率预算更新先于 `read_wheel_feedback`，轮离线变化只复位对应环。 | 独立检查遥控许可、指令寿命及有限值，处理裁判功率、离线反馈和轮电流。CAN 发送任务再按快照使能位选择发送值。（`CHASSIS/RtosTask/chassis_control.cpp:56–131,319–401,515–529,552–642`，`CHASSIS/RtosTask/can_send_task.cpp:51–65`。） |
+| 底盘执行 | `ChassisCtrl::Update` 按遥控选择 STOP、FOLLOW、NO_FOLLOW 或 AUTO。只有指令来源匹配当前模式时才进入轮速执行。功率预算更新先于 `read_wheel_feedback`，轮离线变化只复位对应环。 | 独立检查遥控许可、指令寿命及有限值，处理裁判功率、离线反馈和轮电流。CAN 发送任务再按快照使能位选择发送值。（`CHASSIS/RtosTask/chassis_control.cpp:54–127,133–143,150–241`，`CHASSIS/RtosTask/chassis_control_motion.cpp:195–277`，`CHASSIS/RtosTask/can_send_task.cpp:51–65`。） |
 | 云台模式 | `select_mode` 先判断遥控、反馈和 IMU，再选 STOP、ARMING、MANUAL、VISION、SENTRY 或 TRANSFORM。`update_mode_transition` 处理退出 VISION 的清理、正常模式之间的过渡及进入其他模式的复位。 | 变形拥有控制权时走编码器门，常规外部参考走包含双 IMU 的安全门。两者的许可单独运行。指令发布后，CAN 任务仍执行电机状态恢复流程。（`GIMBAL/RtosTask/gimbal_control.cpp:495–653,656–705,857–904`，`GIMBAL/RtosTask/can_send_task.cpp:100–145`。） |
 | 姿态与本地状态 | `PoseFSM` 处理正常、变形、恢复各阶段以及 FAULT。模式选择结合请求及 FSM 的 `owns_control()`；姿态门快照记录确认情况。视觉跟踪快照在控制输出之后发布，由同任务后续模块读取。 | 姿态故障和失效反馈保留本地输出抑制；板间姿态块供信息传递，底盘接收端不消费该块做控制。（`shared/sentry_fsm.hpp:185–296`，`GIMBAL/RtosTask/gimbal_control.cpp:1724–1940,2195–2319`，`GIMBAL/RtosTask/control_task.cpp:64–69`，`shared/boards_communication.cpp:233–258`。） |
 
@@ -59,7 +59,7 @@
 | 分类 | 参数、单位和消费位置 |
 | --- | --- |
 | 底盘主配置 | `CHASSIS/RtosTask/robot_config.hpp:2` 引入 `chassis_config.hpp`。后者第 31–62 行是限幅和几何（m、m/s、rad、rad/s），第 64–84 行是超时和比赛模式，第 94–203 行是电机、前馈、功率及手动跟随，第 232–273 行是里程计反馈超时、步长和限制。几何、符号或超时变化会影响指令、输出和估计的联动。 |
-| 导航配置 | `CHASSIS/RtosTask/chassis_config.hpp:80` 的 `ChassisConfig::Match::navigation_debug_mode` 当前为 `true`，由 `ChassisCmd::update_match_task` 读取（`CHASSIS/RtosTask/chassis_command.cpp:167–207`）。它属于编译期实例 `chassis`（`chassis_config.hpp:207`）。两板导航偏置和符号分别在底盘配置第 179–182、217–224 行及 `GIMBAL/RtosTask/robot_config.hpp:5–11`，消费点见 `GIMBAL/communication/host_communication.cpp:229–231` 和 `CHASSIS/RtosTask/chassis_control.cpp:184–194`。 |
+| 导航配置 | `CHASSIS/RtosTask/chassis_config.hpp:80` 的 `ChassisConfig::Match::navigation_debug_mode` 当前为 `true`，由 `ChassisCmd::update_match_task` 读取（`CHASSIS/RtosTask/chassis_command.cpp:167–207`）。它属于编译期实例 `chassis`（`chassis_config.hpp:207`）。两板导航偏置和符号分别在底盘配置第 179–182、217–224 行及 `GIMBAL/RtosTask/robot_config.hpp:5–11`，消费点见 `GIMBAL/communication/host_communication.cpp:229–231` 和 `CHASSIS/RtosTask/chassis_control_motion.cpp:60–70`。 |
 | 云台与发射机构 | `GIMBAL/RtosTask/robot_config.hpp:2–3` 引入两个配置头。`gimbal_config.hpp:39,183,407,450,539–545` 分别定位各轴、姿态转换和模式入口，字段包含 rad、力矩、时限及安装基准。`shooter_config.hpp:7–8,31–157` 集中记录机构参数和保护的配置位置，采用 deg、rpm、ms 或驱动原始计数。参数来源及实测裕度仍需维护者确认。 |
 | 传输与诊断 | `shared/board_wire.hpp:9–30` 声明速度、节拍及帧布局常量。板间 UART 的初始化见 `CHASSIS/Core/Src/usart.c:106–107`、`GIMBAL/Core/Src/usart.c:138–139`。云台运行中的诊断开关和档位在 `GIMBAL/RtosTask/control_task.cpp:14–17`，与静态控制参数具有不同的写入与生效时机。 |
 
@@ -73,7 +73,7 @@
 | 云台模式、视觉及机构配置入口 | `GIMBAL/RtosTask/robot_config.hpp:2–11`、`GIMBAL/RtosTask/gimbal_config.hpp:12–35,223–405`、`GIMBAL/RtosTask/shooter_config.hpp:7–157`。 | 拨杆枚举及视觉时限使用项目配置。rad、rad/s、deg、rpm、ms 与原始计数按字段后缀区分。实际机械标定及实验来源待确认。本批保留现有默认值、单位和用途。 |
 | 链路与诊断 | `shared/board_wire.hpp:9–30` 的帧长、方向、波特率、周期；`GIMBAL/RtosTask/control_task.cpp:14–27,32–52` 的 VOFA 开关和档位。 | 线上长度与偏移是双板编译合同。VOFA 开关和档位可在运行期变化，周期按 HAL tick 检查。 |
 
-目录保留现状。两个 Keil 工程在第 344 行已有应用与通信 include 目录，第 711–761 行的底盘项目和第 681–806 行的云台项目明确列出应用及通信源文件。双板仍分别编译各自控制器并共编 `shared/boards_communication.cpp`；本地读取文件清单分别解析 75、70 条显式文件路径。现有位置已能从任务入口定位，移动会同时改路径、工程清单和板级 include 配置。
+目录保留现状。B1 在同一 `RtosTask` 目录新增运动执行单元，原 `ChassisCtrl` 对象、成员和声明不变；输入、模式、保护与复位保留原入口，机体请求至电流计算集中到新文件。两个 Keil 工程在第 344 行已有应用与通信 include 目录，第 711–766 行的底盘项目和第 681–806 行的云台项目明确列出应用及通信源文件。双板仍分别编译各自控制器并共编 `shared/boards_communication.cpp`；本地读取文件清单分别解析 76、70 条显式文件路径。现有位置已能从任务入口定位，移动会同时改路径、工程清单和板级 include 配置。
 
 ### 维护时的核对点
 

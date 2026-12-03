@@ -4,11 +4,11 @@
 
 ## 1. 范围与读图约定
 
-覆盖现役两板的 GimbalCtrl、ShooterCtrl、ChassisCtrl，并完整列出相邻的 ChassisCmd、ChassisOdom。五份 cpp 共 162 个方法定义（含构造和两个嵌套类型方法），另含头内两个 mode 和 AlignPath::done，共 **165 个**；覆盖 **58 个顶层运行成员/状态组**。算法对象内部的私有状态不重复展开，仍由其本板库定义负责。
+覆盖现役两板的 GimbalCtrl、ShooterCtrl、ChassisCtrl，并完整列出相邻的 ChassisCmd、ChassisOdom。六份 cpp 共 162 个方法定义（含构造和两个嵌套类型方法），另含头内两个 mode 和 AlignPath::done，共 **165 个**；覆盖 **58 个顶层运行成员/状态组**。算法对象内部的私有状态不重复展开，仍由其本板库定义负责。
 
 函数表列出直接同类调用边及直接成员访问；通过 helper 的间接修改沿调用列继续查。R 表示本方法只读取该成员/状态组；W 表示写字段、复位/配置/推进所拥有的算法对象，可能读取该对象旧历史；RW 表示同一组有显式读取与更新。它不是逐语句“只写不读”的承诺。指针读取为 R，经指针发布外部快照属于外部写入，见数据合同。构造的成员初始化也计入。嵌套类型方法按自身字段列出。
 
-源码位置是当前提交的定义起点，函数表内短名都在该行所属类；重复分支、调用次数与短路条件需阅读原函数，列表不表示可任意重排。静态安全/周期常量单独列为只读；局部 Inputs、计算临时量、配置值和全局 Snapshot 不混作类成员。
+B1 以 `e1dbbad5a6f83482b299ca9363c0238ee19707b7` 为实施基线，已完成 12 个 ChassisCtrl 方法的文件归属整理；本地图同步更新其路径和行号，方法/成员关系不变。其余批次未实施。源码位置是本次版本的定义起点，函数表内短名都在该行所属类；重复分支、调用次数与短路条件需阅读原函数，列表不表示可任意重排。静态安全/周期常量单独列为只读；局部 Inputs、计算临时量、配置值和全局 Snapshot 不混作类成员。
 
 ## 2. 对象、任务与模块依赖
 
@@ -285,37 +285,37 @@ flowchart LR
 
 ### 4.3 ChassisCtrl
 
-定义：[CHASSIS/RtosTask/chassis_control.hpp](../CHASSIS/RtosTask/chassis_control.hpp)、[实现](../CHASSIS/RtosTask/chassis_control.cpp)。
+定义：[CHASSIS/RtosTask/chassis_control.hpp](../CHASSIS/RtosTask/chassis_control.hpp)（接口/布局未改）；[入口、保护和生命周期](../CHASSIS/RtosTask/chassis_control.cpp)保留 15 个定义，[运动执行](../CHASSIS/RtosTask/chassis_control_motion.cpp)承载 12 个定义。原 701 行实现变为入口 284 行、运动执行 421 行，含复制到新单元的必要 include。
 
 | 方法（定义起点） | 直接调用的同类方法 | 直接成员/状态访问 |
 | --- | --- | --- |
-| `ChassisCtrl` [10](../CHASSIS/RtosTask/chassis_control.cpp#L10) | `make_dynamics` | W `kinematics_`、`dynamics_` |
-| `Init` [19](../CHASSIS/RtosTask/chassis_control.cpp#L19) | `power_control_config_valid`、`reset_control` | W `mode_fsm_`、`power_control_`、`power_strategy_`、`wheel_` |
-| `Update` [56](../CHASSIS/RtosTask/chassis_control.cpp#L56) | `readInputs`、`select_mode`、`make_linear_planner_config`、`make_angular_planner_config`、`reset_control`、`stop_all`、`system_safe_for_output`、`run_motion_command` | R `power_output_allowed_`；W `planner_vx_`、`planner_vy_`、`planner_wz_`；RW `mode_fsm_` |
-| `Stop` [91](../CHASSIS/RtosTask/chassis_control.cpp#L91) | `reset_control`、`stop_all` | W `mode_fsm_` |
-| `readInputs` [102](../CHASSIS/RtosTask/chassis_control.cpp#L102) | `update_power_budget`、`read_wheel_feedback` | — |
-| `read_wheel_feedback` [114](../CHASSIS/RtosTask/chassis_control.cpp#L114) | `feedback_hard_offline`、`reset_wheel_control` | RW `wheel_` |
-| `run_motion_command` [137](../CHASSIS/RtosTask/chassis_control.cpp#L137) | `apply_manual_translation`、`calculate_wheel_targets`、`calculate_feedforward`、`run_wheel_speed_control` | — |
-| `apply_manual_translation` [171](../CHASSIS/RtosTask/chassis_control.cpp#L171) | — | — |
-| `calculate_wheel_targets` [209](../CHASSIS/RtosTask/chassis_control.cpp#L209) | — | R `kinematics_`、`wheel_` |
-| `calculate_feedforward` [258](../CHASSIS/RtosTask/chassis_control.cpp#L258) | `force_ff_config_valid` | R `kinematics_`；RW `dynamics_`、`planner_vx_`、`planner_vy_`、`planner_wz_` |
-| `run_wheel_speed_control` [319](../CHASSIS/RtosTask/chassis_control.cpp#L319) | `reset_wheel_control`、`torque_to_raw_unclamped`、`clamp_current` | R `power_strategy_`；RW `power_control_`、`wheel_` |
-| `make_dynamics` [407](../CHASSIS/RtosTask/chassis_control.cpp#L407) | — | — |
-| `make_linear_planner_config` [432](../CHASSIS/RtosTask/chassis_control.cpp#L432) | — | — |
-| `make_angular_planner_config` [447](../CHASSIS/RtosTask/chassis_control.cpp#L447) | — | — |
-| `force_ff_config_valid` [461](../CHASSIS/RtosTask/chassis_control.cpp#L461) | — | — |
-| `power_control_config_valid` [496](../CHASSIS/RtosTask/chassis_control.cpp#L496) | — | — |
-| `update_power_budget` [515](../CHASSIS/RtosTask/chassis_control.cpp#L515) | — | W `power_output_allowed_`、`power_strategy_` |
-| `torque_to_raw_unclamped` [532](../CHASSIS/RtosTask/chassis_control.cpp#L532) | — | — |
-| `remote_allows_enable` [552](../CHASSIS/RtosTask/chassis_control.cpp#L552) | — | — |
-| `select_mode` [564](../CHASSIS/RtosTask/chassis_control.cpp#L564) | `remote_allows_enable` | — |
-| `command_matches_mode` [595](../CHASSIS/RtosTask/chassis_control.cpp#L595) | — | — |
-| `system_safe_for_output` [619](../CHASSIS/RtosTask/chassis_control.cpp#L619) | `remote_allows_enable`、`command_matches_mode` | — |
-| `feedback_hard_offline` [635](../CHASSIS/RtosTask/chassis_control.cpp#L635) | — | — |
-| `clamp_current` [650](../CHASSIS/RtosTask/chassis_control.cpp#L650) | — | — |
-| `reset_wheel_control` [664](../CHASSIS/RtosTask/chassis_control.cpp#L664) | — | W `wheel_` |
-| `reset_control` [676](../CHASSIS/RtosTask/chassis_control.cpp#L676) | `reset_wheel_control` | W `planner_vx_`、`planner_vy_`、`planner_wz_`、`power_control_` |
-| `stop_all` [691](../CHASSIS/RtosTask/chassis_control.cpp#L691) | `reset_wheel_control` | R `wheel_` |
+| `ChassisCtrl` [8](../CHASSIS/RtosTask/chassis_control.cpp#L8) | `make_dynamics` | W `kinematics_`、`dynamics_` |
+| `Init` [17](../CHASSIS/RtosTask/chassis_control.cpp#L17) | `power_control_config_valid`、`reset_control` | W `mode_fsm_`、`power_control_`、`power_strategy_`、`wheel_` |
+| `Update` [54](../CHASSIS/RtosTask/chassis_control.cpp#L54) | `readInputs`、`select_mode`、`make_linear_planner_config`、`make_angular_planner_config`、`reset_control`、`stop_all`、`system_safe_for_output`、`run_motion_command` | R `power_output_allowed_`；W `planner_vx_`、`planner_vy_`、`planner_wz_`；RW `mode_fsm_` |
+| `Stop` [89](../CHASSIS/RtosTask/chassis_control.cpp#L89) | `reset_control`、`stop_all` | W `mode_fsm_` |
+| `readInputs` [100](../CHASSIS/RtosTask/chassis_control.cpp#L100) | `update_power_budget`、`read_wheel_feedback` | — |
+| `read_wheel_feedback` [112](../CHASSIS/RtosTask/chassis_control.cpp#L112) | `feedback_hard_offline`、`reset_wheel_control` | RW `wheel_` |
+| `run_motion_command` [13](../CHASSIS/RtosTask/chassis_control_motion.cpp#L13) | `apply_manual_translation`、`calculate_wheel_targets`、`calculate_feedforward`、`run_wheel_speed_control` | — |
+| `apply_manual_translation` [47](../CHASSIS/RtosTask/chassis_control_motion.cpp#L47) | — | — |
+| `calculate_wheel_targets` [85](../CHASSIS/RtosTask/chassis_control_motion.cpp#L85) | — | R `kinematics_`、`wheel_` |
+| `calculate_feedforward` [134](../CHASSIS/RtosTask/chassis_control_motion.cpp#L134) | `force_ff_config_valid` | R `kinematics_`；RW `dynamics_`、`planner_vx_`、`planner_vy_`、`planner_wz_` |
+| `run_wheel_speed_control` [195](../CHASSIS/RtosTask/chassis_control_motion.cpp#L195) | `reset_wheel_control`、`torque_to_raw_unclamped`、`clamp_current` | R `power_strategy_`；RW `power_control_`、`wheel_` |
+| `make_dynamics` [283](../CHASSIS/RtosTask/chassis_control_motion.cpp#L283) | — | — |
+| `make_linear_planner_config` [308](../CHASSIS/RtosTask/chassis_control_motion.cpp#L308) | — | — |
+| `make_angular_planner_config` [323](../CHASSIS/RtosTask/chassis_control_motion.cpp#L323) | — | — |
+| `force_ff_config_valid` [337](../CHASSIS/RtosTask/chassis_control_motion.cpp#L337) | — | — |
+| `power_control_config_valid` [372](../CHASSIS/RtosTask/chassis_control_motion.cpp#L372) | — | — |
+| `update_power_budget` [133](../CHASSIS/RtosTask/chassis_control.cpp#L133) | — | W `power_output_allowed_`、`power_strategy_` |
+| `torque_to_raw_unclamped` [392](../CHASSIS/RtosTask/chassis_control_motion.cpp#L392) | — | — |
+| `remote_allows_enable` [150](../CHASSIS/RtosTask/chassis_control.cpp#L150) | — | — |
+| `select_mode` [162](../CHASSIS/RtosTask/chassis_control.cpp#L162) | `remote_allows_enable` | — |
+| `command_matches_mode` [193](../CHASSIS/RtosTask/chassis_control.cpp#L193) | — | — |
+| `system_safe_for_output` [217](../CHASSIS/RtosTask/chassis_control.cpp#L217) | `remote_allows_enable`、`command_matches_mode` | — |
+| `feedback_hard_offline` [233](../CHASSIS/RtosTask/chassis_control.cpp#L233) | — | — |
+| `clamp_current` [412](../CHASSIS/RtosTask/chassis_control_motion.cpp#L412) | — | — |
+| `reset_wheel_control` [247](../CHASSIS/RtosTask/chassis_control.cpp#L247) | — | W `wheel_` |
+| `reset_control` [259](../CHASSIS/RtosTask/chassis_control.cpp#L259) | `reset_wheel_control` | W `planner_vx_`、`planner_vy_`、`planner_wz_`、`power_control_` |
+| `stop_all` [274](../CHASSIS/RtosTask/chassis_control.cpp#L274) | `reset_wheel_control` | R `wheel_` |
 | `mode` [37](../CHASSIS/RtosTask/chassis_control.hpp#L37) | — | R `mode_fsm_` |
 
 顶层成员反向索引（不展开间接调用）：

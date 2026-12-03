@@ -726,6 +726,11 @@
               <FilePath>..\RtosTask\chassis_control.cpp</FilePath>
             </File>
             <File>
+              <FileName>chassis_control_motion.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\RtosTask\chassis_control_motion.cpp</FilePath>
+            </File>
+            <File>
               <FileName>chassis_command.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>..\RtosTask\chassis_command.cpp</FilePath>

@@ -1,10 +1,79 @@
 # SENTRY 统一测试报告
 
+最新批次 **B1：底盘运动执行按文件组织** 已完成，实施基线为 `e1dbbad5a6f83482b299ca9363c0238ee19707b7`。本批结果、隔离方式及回退集中在下节，证据追加于现有 test-evidence 目录；未另建阶段报告。B2–B7 未实施。后文第一阶段与历史批次的结果、源文件指纹和当时行号保持其原基线含义。
+
+## B1
+
+2026-12-03（Asia/Shanghai）。范围仅为获批的 12 个 `ChassisCtrl` 方法移动、底盘工程与控制器主机脚本，以及现有维护文档索引。未修改类头文件、对象/成员、方法接口、公式、采样、参数、任务/保护或原测试期望。
+
+### 结构和实际变更
+
+| 路径 | 改前 → 改后 |
+| --- | --- |
+| `CHASSIS/RtosTask/chassis_control.cpp` | 701 → 284 行。保留 15 个 cpp 定义：构造、Init/Update/Stop、输入/反馈、功率预算刷新、模式/独立保护、停止与复位。 |
+| `CHASSIS/RtosTask/chassis_control_motion.cpp` | 新增 421 行，承载获批的 12 个原方法及必要 include：机体速度/手动变换、轮目标、动力学前馈、轮电流/功率执行及其配置/换算助手。 |
+| `CHASSIS/RtosTask/chassis_control.hpp` | 字节不变，继续由同一类声明上述所有方法和状态。27 个原 cpp 定义的签名/正文逐一比较相同，且每个仅定义一次；12 个移动块连同原注释保持原字节。 |
+| `CHASSIS/MDK-ARM/Board_C_F407.uvprojx` | 只新增一个类型 8 的 C++ 文件节点；所有目标、选项、输出及前后置动作保持原 XML 含义。 |
+| `tools/check_controller.ps1` | 显式复制/校验并链接新单元；底盘 SourceDirectory 校验为脚本所在完整快照的 RtosTask 目录。跨版本比较分别调用各快照自带的脚本，避免只替换控制器 cpp/hpp 而依赖来自另一个版本。云台源码列表不变。 |
+| 既有架构/职责/数据/模型/方案文档与本报告 | 更新当前定义路径、行号和 B1 状态；已有问题与其他批次保持待定。 |
+
+方法清单及当前定义位置见[职责地图的 ChassisCtrl 节](CONTROL_RESPONSIBILITY_MAP.md#43-chassisctrl)。调用、生命周期和成员关系保持原样；本批完成的是职责分文件，未签收其他职责解耦或数据依赖参数化。
+
+### 完整隔离快照与运行结果
+
+改前用 `git archive` 导出上述基线，1956 个完整仓库文件；改后从仅暂存四个代码/工程/脚本路径的 Git 树导出，1957 个文件。两份源码根、头文件、配置、库、通信实现、夹具和脚本完全独立；四个之外的归档文件逐项一致。运行均使用各快照自带脚本，未使用跨版本 SourceDirectory，也未读取工作树中的控制实现或依赖。正式配置只在相应主机输出目录的配置副本中将 navigation_debug_mode 改为 false，生产配置仍为 true。
+
+两个隔离 Keil 构建各自动重写了自身 RTE_Components.h 的换行（归档 CRCRLF→生成 CRLF），去掉 CR 后文本相同，两次生成文件的指纹相同；其余归档输入文件保持原字节。此生成动作未触及工作区。完整归档/源码子树、输入核对、方法/布局保留、运行轨迹、两次构建日志和静态栈记录汇入[本批唯一证据清单](test-evidence/b1-motion.json)。最终提交的 CHASSIS/GIMBAL/shared/tests/tools 子树与实际测试的改后树一致；测试后仅更新文档和证据。
+
+| 必要验证 | 改前 | 改后 | 对比 |
+| --- | --- | --- | --- |
+| 底盘默认主机回归 | 编译/执行 0，56 行 | 编译/执行 0，56 行 | run.log 原始字节一致，SHA-256 `2842fb55d3f70a01bb5f6e5519020ecea93b84f325184153c5ebcef7ab8e0aa7` |
+| 底盘正式配置主机回归 | 编译/执行 0，64 行 | 编译/执行 0，64 行 | run.log 原始字节一致，SHA-256 `ce7e594e90a9caa362fdd5cffeaa056a40ec41ca8e324909d4953f05b1c3f2ce` |
+| 底盘默认 Board_C_F407 全量重建 | 退出 0，0 错误/0 警告 | 退出 0，0 错误/0 警告 | HEX 完全一致，SHA-256 `2cb9a310638a48f4af22003eb1bbe883954dfeaca011f93495a7821b0c1cbce8` |
+
+两套主机配置的编译警告改前/改后均为各 3 条：2 条 C4459（原夹具全局 mask 与 Snapshot 局部名），1 条 C4127（原 ChassisCmd 常量条件）；没有新增警告。现有输出/时钟/快照轨迹同时核对，未覆盖或改写测试期望。归一 LF 后的两条轨迹与第一阶段已归档文本也相同，因此直接复用这些文本，不重复归档相同轨迹。
+
+实际工具：x64 MSVC 19.44.35217、MDK 5.39、Arm Compiler 6.21 [5ec1fd00]、STM32F4xx_DFP 2.13.0。仅执行以上四次主机编译/运行与两次底盘默认重建，未重复云台、VOFA、板间通信、编译期断言或正式底盘 Keil 构建，也未增加测试框架/夹具。
+
+在 x64 Visual Studio 开发者 PowerShell 中，将 `$beforeRepo` 和 `$afterRepo` 分别指向两份完整、隔离的仓库导出根目录，重跑本批主机入口：
+
+```powershell
+pwsh -NoProfile -File "$beforeRepo/tools/check_controller.ps1" -Controller chassis
+pwsh -NoProfile -File "$beforeRepo/tools/check_controller.ps1" -Controller chassis -OfficialNavigation
+pwsh -NoProfile -File "$afterRepo/tools/check_controller.ps1" -Controller chassis
+pwsh -NoProfile -File "$afterRepo/tools/check_controller.ps1" -Controller chassis -OfficialNavigation
+```
+
+目标构建按本报告既有 UV4 重建命令在两份快照的 CHASSIS/MDK-ARM 内分别执行，目标均为 Board_C_F407，仅使用 `-r`；编译单元来源及具体命令也记录在证据清单中。
+
+### 静态资源与栈
+
+| 项目 | 改前 → 改后 | 差值 |
+| --- | --- | --- |
+| Code / RO / RW / ZI（B） | 120220 / 2520 / 252 / 39380 → 相同 | 各 0 |
+| ChassisCtrl::Update 本帧 / Max Depth（B） | 408 / `1192 + Unknown Stack Size` → 相同 | 0 |
+| control_task 本帧 / Max Depth（B） | 32 / `1224 + Unknown Stack Size` → 相同 | 0 |
+| run_motion_command 本帧 / Max Depth（B） | 112 / 784 → 相同 | 0 |
+| calculate_feedforward 本帧 / Max Depth（B） | 192 / 348 → 相同 | 0 |
+| run_wheel_speed_control 本帧 / Max Depth（B） | 224 / 672 → 相同 | 0 |
+
+链接器调用图中全部 30 个已记录 ChassisCtrl/任务符号的帧与深度前后一致；移动方法的归属已由对象文件确认变为 chassis_control_motion.o。上述含 Unknown 的值仍是静态估计，不是实测栈余量或任务耗时；HEX 相同也不代替实机测量。
+
+### 未解决项与回退
+
+既有惯性前馈注释与权重方向差异、疑似无用成员/输入、模型与整定来源缺口继续仅记录，见第二阶段审查 F7–F10 和模型指南；未顺便修正。B2–B7 未实施。真实中断/外设负载、任务耗时和栈余量未测量，本批不声称实机验收完成。
+
+本批采用独立 Git 提交。需要回退时对该 B1 提交执行 `git revert <B1提交SHA>`，同时恢复原单文件实现、工程条目、脚本和索引，仅反向应用本批差异。原有 549 项删除、两份 JLink 日志、其他本地日志/未跟踪文件和原固件产物保持原状；两板 user/core 原物理文件及 Git 子树保持不变。
+
+---
+
+以下为第一阶段已有结果和重跑说明；其全量矩阵不表示本批再次执行。
+
 2026-12-03（Asia/Shanghai）。软件验收范围为 P0–P4，初始基线为 `56b05af5f619fec9e92d00defb414a8cf76b13db`。本轮对底盘执行层和云台模式过渡做局部整理，完成状态、数据、参数和 Keil 引用审查。其余已验收批次的结果见 [P0](#p0)、[P1a](#p1a) 和 [P1b ChassisCmd](#p1b-chassiscmd)。
 
 [维护索引](ARCHITECTURE.md) 记录状态、保护和参数的当前源码位置。[SHA-256 清单](test-evidence/manifest.json) 含本轮前后源文件原始及 LF 规范化指纹、临时正式配置、目标产物指纹、测试退出码及已归档证据的实际 UTF-8／LF 字节指纹。
 
-## 最终软件验证矩阵
+## 第一阶段软件验证矩阵（历史）
 
 主机使用 Visual Studio Community 2022 17.14.16／x64 MSVC 19.44.35217。下表主机编译和执行的实际退出码均为 0，所有最终编译均为 0 错误。原有编译期断言单独列出。编译诊断及夹具初次执行结果见 [诊断](test-evidence/diagnostics.txt)。
 
@@ -69,7 +138,7 @@ pwsh -NoProfile -File tools/check_controller.ps1 -Controller gimbal
 pwsh -NoProfile -File tools/check_board_link.ps1
 ```
 
-前后源码对比可给 `check_controller.ps1` 指定包含同名生产副本的 `-SourceDirectory`，给 VOFA 使用 `-Source`，给 ChassisCmd 使用 `-SourceDirectory`。源码副本的指纹在 [清单](test-evidence/manifest.json) 中。板间测试执行未改动的真实任务及两端数据层。
+第一阶段当时允许给 `check_controller.ps1` 指定控制器副本的 `-SourceDirectory`；B1 起底盘比较采用上节的完整隔离快照方式，脚本会验证目录归属。VOFA 的 `-Source` 和 ChassisCmd 的 `-SourceDirectory` 属于各自历史入口，本批未运行。源码副本的指纹在 [清单](test-evidence/manifest.json) 中。板间测试执行未改动的真实任务及两端数据层。
 
 用发布版本的 `CHASSIS/`、`GIMBAL/`、`shared/` 原相对布局准备两个隔离副本，保留两份项目引用的启动汇编。默认副本构建两个目标，正式副本只将底盘配置第 80 行设为 `false`。对以下命令分别设置临时 `$working` 和 `$target`。
 

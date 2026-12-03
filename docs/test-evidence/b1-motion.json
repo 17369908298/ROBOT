@@ -1,0 +1,584 @@
+{
+  "batch": "B1",
+  "date_local": "2026-12-03 Asia/Shanghai",
+  "baseline_commit": "e1dbbad5a6f83482b299ca9363c0238ee19707b7",
+  "scope": "Move 12 existing ChassisCtrl methods into chassis_control_motion.cpp; no header, algorithm, parameter, sampling, lifecycle or test-expectation changes.",
+  "snapshots": {
+    "after_test_tree": "018d7b74967d9a6f5ef10bed66a45d34575827af",
+    "before_archive_sha256": "34717a12879f08fb820c9c83d3b15ed5c46606e63123a14d25114e5530180237",
+    "after_archive_sha256": "6c07cc7fd20c9100121eb9f0b23810a521117834558dc8668f20642e890897af",
+    "source_subtrees": {
+      "CHASSIS": "5875f76bb64366483206f8c52da53e3f13bb8fae",
+      "GIMBAL": "8b6c1691020fd6c2f530cda1fd36bd11e7ec4705",
+      "shared": "328bb2edc5982bab73035ada03f0558643e5dc62",
+      "tests": "2aaca2e8685fb2147b5a5a16c2406993e9a840af",
+      "tools": "ecde04c3b2b8b1f0586dfbae8c4d354ee4df118e"
+    },
+    "before": {
+      "files": 1956,
+      "input_files_verified": true,
+      "keil_generated_header_changes": {
+        "CHASSIS/MDK-ARM/RTE/_Board_C_F407/RTE_Components.h": {
+          "archive_sha256": "d0cb1866750c695229609725a04296bca35a502ad091735953bd369cac4db343",
+          "generated_sha256": "844a72215effe9284500590461e4d46e23d48b6f74975a09ef385552b09adade",
+          "only_line_endings_changed": true
+        }
+      }
+    },
+    "after": {
+      "files": 1957,
+      "input_files_verified": true,
+      "keil_generated_header_changes": {
+        "CHASSIS/MDK-ARM/RTE/_Board_C_F407/RTE_Components.h": {
+          "archive_sha256": "d0cb1866750c695229609725a04296bca35a502ad091735953bd369cac4db343",
+          "generated_sha256": "844a72215effe9284500590461e4d46e23d48b6f74975a09ef385552b09adade",
+          "only_line_endings_changed": true
+        }
+      }
+    }
+  },
+  "host_runs": {
+    "before-default": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": {
+        "C4459": 2,
+        "C4127": 1
+      },
+      "run_lines": 56,
+      "raw_run_sha256": "2842fb55d3f70a01bb5f6e5519020ecea93b84f325184153c5ebcef7ab8e0aa7",
+      "lf_run_sha256": "928da30d1ccb278d6ca2b02828d30966634dbbf5b64c0ed4b4c6c746ef67f3e5",
+      "compile_log_sha256": "1a4a6d6f31e9b34711f7025dbc932ab76994340fdd7fce08625f1b68ff2639f7",
+      "existing_trace_evidence": "chassis-control-default.txt"
+    },
+    "before-official": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": {
+        "C4459": 2,
+        "C4127": 1
+      },
+      "run_lines": 64,
+      "raw_run_sha256": "ce7e594e90a9caa362fdd5cffeaa056a40ec41ca8e324909d4953f05b1c3f2ce",
+      "lf_run_sha256": "e3256a8b0059a678205877ae82f23a594d5af66ffa31fb0b0856f029e1733ccc",
+      "compile_log_sha256": "1a4a6d6f31e9b34711f7025dbc932ab76994340fdd7fce08625f1b68ff2639f7",
+      "existing_trace_evidence": "chassis-control-official.txt"
+    },
+    "after-default": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": {
+        "C4459": 2,
+        "C4127": 1
+      },
+      "run_lines": 56,
+      "raw_run_sha256": "2842fb55d3f70a01bb5f6e5519020ecea93b84f325184153c5ebcef7ab8e0aa7",
+      "lf_run_sha256": "928da30d1ccb278d6ca2b02828d30966634dbbf5b64c0ed4b4c6c746ef67f3e5",
+      "compile_log_sha256": "69fc37a3f325ae43a9e757b00d5f7330db4b0a1ed7cebbef0f8ff35596af69b2",
+      "existing_trace_evidence": "chassis-control-default.txt"
+    },
+    "after-official": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": {
+        "C4459": 2,
+        "C4127": 1
+      },
+      "run_lines": 64,
+      "raw_run_sha256": "ce7e594e90a9caa362fdd5cffeaa056a40ec41ca8e324909d4953f05b1c3f2ce",
+      "lf_run_sha256": "e3256a8b0059a678205877ae82f23a594d5af66ffa31fb0b0856f029e1733ccc",
+      "compile_log_sha256": "69fc37a3f325ae43a9e757b00d5f7330db4b0a1ed7cebbef0f8ff35596af69b2",
+      "existing_trace_evidence": "chassis-control-official.txt"
+    }
+  },
+  "keil": {
+    "before": {
+      "target": "Board_C_F407",
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "code_ro_rw_zi_bytes": [
+        120220,
+        2520,
+        252,
+        39380
+      ],
+      "hex_sha256": "2cb9a310638a48f4af22003eb1bbe883954dfeaca011f93495a7821b0c1cbce8",
+      "build_log": "*** Using Compiler 'V6.21', folder: 'D:\\ARM\\ARMCLANG\\Bin'\nRebuild target 'Board_C_F407'\ncompiling crc.c...\ncompiling iwdg.c...\ncompiling main.c...\ncompiling tim.c...\ncompiling usart.c...\ncompiling freertos.c...\ncompiling spi.c...\ncompiling gpio.c...\ncompiling stm32f4xx_hal_msp.c...\ncompiling can.c...\ncompiling dma.c...\ncompiling stm32f4xx_it.c...\nassembling startup_stm32f407xx.s...\ncompiling usb_device.c...\ncompiling stm32f4xx_hal_timebase_tim.c...\ncompiling retarget.c...\ncompiling usbd_cdc_if.c...\ncompiling usbd_conf.c...\ncompiling usbd_desc.c...\ncompiling stm32f4xx_hal_pcd_ex.c...\ncompiling stm32f4xx_hal_tim_ex.c...\ncompiling stm32f4xx_hal_rcc_ex.c...\ncompiling stm32f4xx_hal_rcc.c...\ncompiling stm32f4xx_hal_pcd.c...\ncompiling stm32f4xx_hal_flash.c...\ncompiling stm32f4xx_ll_usb.c...\ncompiling stm32f4xx_hal_flash_ex.c...\ncompiling stm32f4xx_hal_flash_ramfunc.c...\ncompiling stm32f4xx_hal_gpio.c...\ncompiling stm32f4xx_hal_tim.c...\ncompiling stm32f4xx_hal_pwr.c...\ncompiling stm32f4xx_hal_pwr_ex.c...\ncompiling stm32f4xx_hal_dma.c...\ncompiling stm32f4xx_hal_dma_ex.c...\ncompiling stm32f4xx_hal_cortex.c...\ncompiling stm32f4xx_hal.c...\ncompiling stm32f4xx_hal_exti.c...\ncompiling stm32f4xx_hal_crc.c...\ncompiling stm32f4xx_hal_iwdg.c...\ncompiling stm32f4xx_hal_can.c...\ncompiling croutine.c...\ncompiling system_stm32f4xx.c...\ncompiling stm32f4xx_hal_spi.c...\ncompiling list.c...\ncompiling event_groups.c...\ncompiling stm32f4xx_hal_uart.c...\ncompiling stream_buffer.c...\ncompiling queue.c...\ncompiling timers.c...\ncompiling heap_4.c...\ncompiling port.c...\ncompiling tasks.c...\ncompiling usbd_core.c...\ncompiling cmsis_os2.c...\ncompiling usbd_ioreq.c...\ncompiling usbd_ctlreq.c...\ncompiling usbd_cdc.c...\ncompiling referee_communication.cpp...\ncompiling state_watch.cpp...\ncompiling can_device.cpp...\ncompiling robot_state.cpp...\ncompiling can_device_impl.cpp...\ncompiling can_send_task.cpp...\ncompiling chassis_odometry.cpp...\ncompiling chassis_command.cpp...\ncompiling can_bus.cpp...\ncompiling can_bus_impl.cpp...\ncompiling DT7.cpp...\ncompiling control_task.cpp...\ncompiling chassis_control.cpp...\ncompiling uart_bus.cpp...\ncompiling remote_task.cpp...\ncompiling uart_bus_impl.cpp...\ncompiling boards_communication.cpp...\ncompiling uart_device_impl.cpp...\nlinking...\nProgram Size: Code=120220 RO-data=2520 RW-data=252 ZI-data=39380  \nFromELF: creating hex file...\n\"Board_C_F407\\Board_C_F407.axf\" - 0 Error(s), 0 Warning(s).\nBuild Time Elapsed:  00:00:09\n"
+    },
+    "after": {
+      "target": "Board_C_F407",
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "code_ro_rw_zi_bytes": [
+        120220,
+        2520,
+        252,
+        39380
+      ],
+      "hex_sha256": "2cb9a310638a48f4af22003eb1bbe883954dfeaca011f93495a7821b0c1cbce8",
+      "build_log": "*** Using Compiler 'V6.21', folder: 'D:\\ARM\\ARMCLANG\\Bin'\nRebuild target 'Board_C_F407'\ncompiling freertos.c...\ncompiling iwdg.c...\ncompiling stm32f4xx_it.c...\nassembling startup_stm32f407xx.s...\ncompiling dma.c...\ncompiling stm32f4xx_hal_msp.c...\ncompiling can.c...\ncompiling spi.c...\ncompiling crc.c...\ncompiling gpio.c...\ncompiling tim.c...\ncompiling usart.c...\ncompiling main.c...\ncompiling stm32f4xx_hal_timebase_tim.c...\ncompiling retarget.c...\ncompiling usb_device.c...\ncompiling usbd_desc.c...\ncompiling usbd_cdc_if.c...\ncompiling usbd_conf.c...\ncompiling stm32f4xx_hal_pcd_ex.c...\ncompiling stm32f4xx_hal_pcd.c...\ncompiling stm32f4xx_hal_tim_ex.c...\ncompiling stm32f4xx_hal_rcc.c...\ncompiling stm32f4xx_hal_rcc_ex.c...\ncompiling stm32f4xx_hal_flash.c...\ncompiling stm32f4xx_hal_flash_ex.c...\ncompiling stm32f4xx_hal_flash_ramfunc.c...\ncompiling stm32f4xx_ll_usb.c...\ncompiling stm32f4xx_hal_gpio.c...\ncompiling stm32f4xx_hal_tim.c...\ncompiling stm32f4xx_hal_dma_ex.c...\ncompiling stm32f4xx_hal_dma.c...\ncompiling stm32f4xx_hal_pwr.c...\ncompiling stm32f4xx_hal_pwr_ex.c...\ncompiling stm32f4xx_hal_cortex.c...\ncompiling stm32f4xx_hal.c...\ncompiling stm32f4xx_hal_exti.c...\ncompiling stm32f4xx_hal_crc.c...\ncompiling stm32f4xx_hal_iwdg.c...\ncompiling stm32f4xx_hal_can.c...\ncompiling system_stm32f4xx.c...\ncompiling croutine.c...\ncompiling list.c...\ncompiling event_groups.c...\ncompiling stm32f4xx_hal_spi.c...\ncompiling stream_buffer.c...\ncompiling stm32f4xx_hal_uart.c...\ncompiling queue.c...\ncompiling heap_4.c...\ncompiling port.c...\ncompiling timers.c...\ncompiling tasks.c...\ncompiling usbd_core.c...\ncompiling cmsis_os2.c...\ncompiling usbd_ioreq.c...\ncompiling usbd_ctlreq.c...\ncompiling usbd_cdc.c...\ncompiling referee_communication.cpp...\ncompiling robot_state.cpp...\ncompiling can_send_task.cpp...\ncompiling state_watch.cpp...\ncompiling chassis_command.cpp...\ncompiling chassis_odometry.cpp...\ncompiling can_device.cpp...\ncompiling can_device_impl.cpp...\ncompiling control_task.cpp...\ncompiling chassis_control.cpp...\ncompiling chassis_control_motion.cpp...\ncompiling DT7.cpp...\ncompiling can_bus.cpp...\ncompiling can_bus_impl.cpp...\ncompiling remote_task.cpp...\ncompiling boards_communication.cpp...\ncompiling uart_bus.cpp...\ncompiling uart_bus_impl.cpp...\ncompiling uart_device_impl.cpp...\nlinking...\nProgram Size: Code=120220 RO-data=2520 RW-data=252 ZI-data=39380  \nFromELF: creating hex file...\n\"Board_C_F407\\Board_C_F407.axf\" - 0 Error(s), 0 Warning(s).\nBuild Time Elapsed:  00:00:06\n"
+    }
+  },
+  "static_stack": {
+    "before": [
+      {
+        "symbol": "ChassisCtrl::readInputs()",
+        "frame": 128,
+        "max_depth": "344 + Unknown Stack Size",
+        "detail": "Thumb, 244 bytes, Stack size 128 bytes, chassis_control.o(.text._ZN11ChassisCtrl10readInputsEv"
+      },
+      {
+        "symbol": "ChassisCtrl::select_mode(Sentry::RemoteData const&)",
+        "frame": 24,
+        "max_depth": "112",
+        "detail": "Thumb, 156 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl11select_modeERKN6Sentry10RemoteDataE"
+      },
+      {
+        "symbol": "ChassisCtrl::clamp_current(float)",
+        "frame": 16,
+        "max_depth": "32",
+        "detail": "Thumb, 74 bytes, Stack size 16 bytes, chassis_control.o(.text._ZN11ChassisCtrl13clamp_currentEf"
+      },
+      {
+        "symbol": "ChassisCtrl::make_dynamics()",
+        "frame": 48,
+        "max_depth": "348 + Unknown Stack Size",
+        "detail": "Thumb, 90 bytes, Stack size 48 bytes, chassis_control.o(.text._ZN11ChassisCtrl13make_dynamicsEv"
+      },
+      {
+        "symbol": "ChassisCtrl::reset_control()",
+        "frame": 24,
+        "max_depth": "124",
+        "detail": "Thumb, 120 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl13reset_controlEv"
+      },
+      {
+        "symbol": "ChassisCtrl::run_motion_command(OnmiChassisMode, App::Chassis::ChassisMotionCommand const&, Sentry::MotorFeedback const (&) [4])",
+        "frame": 112,
+        "max_depth": "784",
+        "detail": "Thumb, 252 bytes, Stack size 112 bytes, chassis_control.o(.text._ZN11ChassisCtrl18run_motion_commandE15OnmiChassisModeRKN3App7Chassis20ChassisMotionCommandERA4_KN6Sentry13MotorFeedbackE"
+      },
+      {
+        "symbol": "ChassisCtrl::read_wheel_feedback(ChassisCtrl::Inputs&)",
+        "frame": 104,
+        "max_depth": "216",
+        "detail": "Thumb, 356 bytes, Stack size 104 bytes, chassis_control.o(.text._ZN11ChassisCtrl19read_wheel_feedbackERNS_6InputsE"
+      },
+      {
+        "symbol": "ChassisCtrl::reset_wheel_control(unsigned char)",
+        "frame": 24,
+        "max_depth": "28",
+        "detail": "Thumb, 54 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl19reset_wheel_controlEh"
+      },
+      {
+        "symbol": "ChassisCtrl::update_power_budget(unsigned int)",
+        "frame": 88,
+        "max_depth": "176",
+        "detail": "Thumb, 140 bytes, Stack size 88 bytes, chassis_control.o(.text._ZN11ChassisCtrl19update_power_budgetEj"
+      },
+      {
+        "symbol": "ChassisCtrl::command_matches_mode(OnmiChassisMode, App::Chassis::ChassisMotionCommand const&)",
+        "frame": 12,
+        "max_depth": "12",
+        "detail": "Thumb, 92 bytes, Stack size 12 bytes, chassis_control.o(.text._ZN11ChassisCtrl20command_matches_modeE15OnmiChassisModeRKN3App7Chassis20ChassisMotionCommandE"
+      },
+      {
+        "symbol": "ChassisCtrl::remote_allows_enable(Sentry::RemoteData const&)",
+        "frame": 24,
+        "max_depth": "88",
+        "detail": "Thumb, 90 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl20remote_allows_enableERKN6Sentry10RemoteDataE"
+      },
+      {
+        "symbol": "ChassisCtrl::calculate_feedforward(float, float, float, float const (&) [4])",
+        "frame": 192,
+        "max_depth": "348",
+        "detail": "Thumb, 900 bytes, Stack size 192 bytes, chassis_control.o(.text._ZN11ChassisCtrl21calculate_feedforwardEfffRA4_Kf"
+      },
+      {
+        "symbol": "ChassisCtrl::feedback_hard_offline(Sentry::MotorFeedback const&, unsigned int)",
+        "frame": 24,
+        "max_depth": "112",
+        "detail": "Thumb, 80 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl21feedback_hard_offlineERKN6Sentry13MotorFeedbackEj"
+      },
+      {
+        "symbol": "ChassisCtrl::force_ff_config_valid()",
+        "frame": 56,
+        "max_depth": "60",
+        "detail": "Thumb, 142 bytes, Stack size 56 bytes, chassis_control.o(.text._ZN11ChassisCtrl21force_ff_config_validEv"
+      },
+      {
+        "symbol": "ChassisCtrl::system_safe_for_output(Sentry::RemoteData const&, OnmiChassisMode, App::Chassis::ChassisMotionCommand const&)",
+        "frame": 24,
+        "max_depth": "112",
+        "detail": "Thumb, 146 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl22system_safe_for_outputERKN6Sentry10RemoteDataE15OnmiChassisModeRKN3App7Chassis20ChassisMotionCommandE"
+      },
+      {
+        "symbol": "ChassisCtrl::calculate_wheel_targets(float&, float&, float&, float (&) [4])",
+        "frame": 152,
+        "max_depth": "180",
+        "detail": "Thumb, 648 bytes, Stack size 152 bytes, chassis_control.o(.text._ZN11ChassisCtrl23calculate_wheel_targetsERfS0_S0_RA4_f"
+      },
+      {
+        "symbol": "ChassisCtrl::run_wheel_speed_control(float const (&) [4], ChassisCtrl::FeedforwardTorques const&, Sentry::MotorFeedback const (&) [4])",
+        "frame": 224,
+        "max_depth": "672",
+        "detail": "Thumb, 1012 bytes, Stack size 224 bytes, chassis_control.o(.text._ZN11ChassisCtrl23run_wheel_speed_controlERA4_KfRKNS_18FeedforwardTorquesERA4_KN6Sentry13MotorFeedbackE"
+      },
+      {
+        "symbol": "ChassisCtrl::torque_to_raw_unclamped(float)",
+        "frame": 32,
+        "max_depth": "36",
+        "detail": "Thumb, 132 bytes, Stack size 32 bytes, chassis_control.o(.text._ZN11ChassisCtrl23torque_to_raw_unclampedEf"
+      },
+      {
+        "symbol": "ChassisCtrl::apply_manual_translation(float&, float&)",
+        "frame": 136,
+        "max_depth": "328",
+        "detail": "Thumb, 378 bytes, Stack size 136 bytes, chassis_control.o(.text._ZN11ChassisCtrl24apply_manual_translationERfS0_"
+      },
+      {
+        "symbol": "ChassisCtrl::make_linear_planner_config(bool)",
+        "frame": 24,
+        "max_depth": "24",
+        "detail": "Thumb, 120 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl26make_linear_planner_configEb"
+      },
+      {
+        "symbol": "ChassisCtrl::power_control_config_valid()",
+        "frame": 32,
+        "max_depth": "36",
+        "detail": "Thumb, 200 bytes, Stack size 32 bytes, chassis_control.o(.text._ZN11ChassisCtrl26power_control_config_validEv"
+      },
+      {
+        "symbol": "ChassisCtrl::make_angular_planner_config(bool)",
+        "frame": 24,
+        "max_depth": "24",
+        "detail": "Thumb, 120 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl27make_angular_planner_configEb"
+      },
+      {
+        "symbol": "ChassisCtrl::Init()",
+        "frame": 64,
+        "max_depth": "188",
+        "detail": "Thumb, 340 bytes, Stack size 64 bytes, chassis_control.o(.text._ZN11ChassisCtrl4InitEv"
+      },
+      {
+        "symbol": "ChassisCtrl::Stop()",
+        "frame": 24,
+        "max_depth": "148",
+        "detail": "Thumb, 46 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl4StopEv"
+      },
+      {
+        "symbol": "ChassisCtrl::Update()",
+        "frame": 408,
+        "max_depth": "1192 + Unknown Stack Size",
+        "detail": "Thumb, 280 bytes, Stack size 408 bytes, chassis_control.o(.text._ZN11ChassisCtrl6UpdateEv"
+      },
+      {
+        "symbol": "ChassisCtrl::stop_all()",
+        "frame": 24,
+        "max_depth": "52",
+        "detail": "Thumb, 120 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl8stop_allEv"
+      },
+      {
+        "symbol": "ChassisCtrl::ChassisCtrl()",
+        "frame": 112,
+        "max_depth": "460 + Unknown Stack Size",
+        "detail": "Thumb, 312 bytes, Stack size 112 bytes, chassis_control.o(.text._ZN11ChassisCtrlC2Ev"
+      },
+      {
+        "symbol": "ChassisCtrl::ChassisCtrl__sub_object()",
+        "frame": 112,
+        "max_depth": null,
+        "detail": "Thumb, 312 bytes, Stack size 112 bytes, chassis_control.o(.text._ZN11ChassisCtrlC2Ev"
+      },
+      {
+        "symbol": "ChassisCtrl::~ChassisCtrl__sub_object()",
+        "frame": 16,
+        "max_depth": "36",
+        "detail": "Thumb, 34 bytes, Stack size 16 bytes, control_task.o(.text._ZN11ChassisCtrlD2Ev"
+      },
+      {
+        "symbol": "control_task",
+        "frame": 32,
+        "max_depth": "1224 + Unknown Stack Size",
+        "detail": "Thumb, 174 bytes, Stack size 32 bytes, control_task.o(.text.control_task"
+      }
+    ],
+    "after": [
+      {
+        "symbol": "ChassisCtrl::readInputs()",
+        "frame": 128,
+        "max_depth": "344 + Unknown Stack Size",
+        "detail": "Thumb, 244 bytes, Stack size 128 bytes, chassis_control.o(.text._ZN11ChassisCtrl10readInputsEv"
+      },
+      {
+        "symbol": "ChassisCtrl::select_mode(Sentry::RemoteData const&)",
+        "frame": 24,
+        "max_depth": "112",
+        "detail": "Thumb, 156 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl11select_modeERKN6Sentry10RemoteDataE"
+      },
+      {
+        "symbol": "ChassisCtrl::clamp_current(float)",
+        "frame": 16,
+        "max_depth": "32",
+        "detail": "Thumb, 74 bytes, Stack size 16 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl13clamp_currentEf"
+      },
+      {
+        "symbol": "ChassisCtrl::make_dynamics()",
+        "frame": 48,
+        "max_depth": "348 + Unknown Stack Size",
+        "detail": "Thumb, 90 bytes, Stack size 48 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl13make_dynamicsEv"
+      },
+      {
+        "symbol": "ChassisCtrl::reset_control()",
+        "frame": 24,
+        "max_depth": "124",
+        "detail": "Thumb, 120 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl13reset_controlEv"
+      },
+      {
+        "symbol": "ChassisCtrl::run_motion_command(OnmiChassisMode, App::Chassis::ChassisMotionCommand const&, Sentry::MotorFeedback const (&) [4])",
+        "frame": 112,
+        "max_depth": "784",
+        "detail": "Thumb, 252 bytes, Stack size 112 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl18run_motion_commandE15OnmiChassisModeRKN3App7Chassis20ChassisMotionCommandERA4_KN6Sentry13MotorFeedbackE"
+      },
+      {
+        "symbol": "ChassisCtrl::read_wheel_feedback(ChassisCtrl::Inputs&)",
+        "frame": 104,
+        "max_depth": "216",
+        "detail": "Thumb, 356 bytes, Stack size 104 bytes, chassis_control.o(.text._ZN11ChassisCtrl19read_wheel_feedbackERNS_6InputsE"
+      },
+      {
+        "symbol": "ChassisCtrl::reset_wheel_control(unsigned char)",
+        "frame": 24,
+        "max_depth": "28",
+        "detail": "Thumb, 54 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl19reset_wheel_controlEh"
+      },
+      {
+        "symbol": "ChassisCtrl::update_power_budget(unsigned int)",
+        "frame": 88,
+        "max_depth": "176",
+        "detail": "Thumb, 140 bytes, Stack size 88 bytes, chassis_control.o(.text._ZN11ChassisCtrl19update_power_budgetEj"
+      },
+      {
+        "symbol": "ChassisCtrl::command_matches_mode(OnmiChassisMode, App::Chassis::ChassisMotionCommand const&)",
+        "frame": 12,
+        "max_depth": "12",
+        "detail": "Thumb, 92 bytes, Stack size 12 bytes, chassis_control.o(.text._ZN11ChassisCtrl20command_matches_modeE15OnmiChassisModeRKN3App7Chassis20ChassisMotionCommandE"
+      },
+      {
+        "symbol": "ChassisCtrl::remote_allows_enable(Sentry::RemoteData const&)",
+        "frame": 24,
+        "max_depth": "88",
+        "detail": "Thumb, 90 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl20remote_allows_enableERKN6Sentry10RemoteDataE"
+      },
+      {
+        "symbol": "ChassisCtrl::calculate_feedforward(float, float, float, float const (&) [4])",
+        "frame": 192,
+        "max_depth": "348",
+        "detail": "Thumb, 900 bytes, Stack size 192 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl21calculate_feedforwardEfffRA4_Kf"
+      },
+      {
+        "symbol": "ChassisCtrl::feedback_hard_offline(Sentry::MotorFeedback const&, unsigned int)",
+        "frame": 24,
+        "max_depth": "112",
+        "detail": "Thumb, 80 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl21feedback_hard_offlineERKN6Sentry13MotorFeedbackEj"
+      },
+      {
+        "symbol": "ChassisCtrl::force_ff_config_valid()",
+        "frame": 56,
+        "max_depth": "60",
+        "detail": "Thumb, 142 bytes, Stack size 56 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl21force_ff_config_validEv"
+      },
+      {
+        "symbol": "ChassisCtrl::system_safe_for_output(Sentry::RemoteData const&, OnmiChassisMode, App::Chassis::ChassisMotionCommand const&)",
+        "frame": 24,
+        "max_depth": "112",
+        "detail": "Thumb, 146 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl22system_safe_for_outputERKN6Sentry10RemoteDataE15OnmiChassisModeRKN3App7Chassis20ChassisMotionCommandE"
+      },
+      {
+        "symbol": "ChassisCtrl::calculate_wheel_targets(float&, float&, float&, float (&) [4])",
+        "frame": 152,
+        "max_depth": "180",
+        "detail": "Thumb, 648 bytes, Stack size 152 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl23calculate_wheel_targetsERfS0_S0_RA4_f"
+      },
+      {
+        "symbol": "ChassisCtrl::run_wheel_speed_control(float const (&) [4], ChassisCtrl::FeedforwardTorques const&, Sentry::MotorFeedback const (&) [4])",
+        "frame": 224,
+        "max_depth": "672",
+        "detail": "Thumb, 1012 bytes, Stack size 224 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl23run_wheel_speed_controlERA4_KfRKNS_18FeedforwardTorquesERA4_KN6Sentry13MotorFeedbackE"
+      },
+      {
+        "symbol": "ChassisCtrl::torque_to_raw_unclamped(float)",
+        "frame": 32,
+        "max_depth": "36",
+        "detail": "Thumb, 132 bytes, Stack size 32 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl23torque_to_raw_unclampedEf"
+      },
+      {
+        "symbol": "ChassisCtrl::apply_manual_translation(float&, float&)",
+        "frame": 136,
+        "max_depth": "328",
+        "detail": "Thumb, 378 bytes, Stack size 136 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl24apply_manual_translationERfS0_"
+      },
+      {
+        "symbol": "ChassisCtrl::make_linear_planner_config(bool)",
+        "frame": 24,
+        "max_depth": "24",
+        "detail": "Thumb, 120 bytes, Stack size 24 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl26make_linear_planner_configEb"
+      },
+      {
+        "symbol": "ChassisCtrl::power_control_config_valid()",
+        "frame": 32,
+        "max_depth": "36",
+        "detail": "Thumb, 200 bytes, Stack size 32 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl26power_control_config_validEv"
+      },
+      {
+        "symbol": "ChassisCtrl::make_angular_planner_config(bool)",
+        "frame": 24,
+        "max_depth": "24",
+        "detail": "Thumb, 120 bytes, Stack size 24 bytes, chassis_control_motion.o(.text._ZN11ChassisCtrl27make_angular_planner_configEb"
+      },
+      {
+        "symbol": "ChassisCtrl::Init()",
+        "frame": 64,
+        "max_depth": "188",
+        "detail": "Thumb, 340 bytes, Stack size 64 bytes, chassis_control.o(.text._ZN11ChassisCtrl4InitEv"
+      },
+      {
+        "symbol": "ChassisCtrl::Stop()",
+        "frame": 24,
+        "max_depth": "148",
+        "detail": "Thumb, 46 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl4StopEv"
+      },
+      {
+        "symbol": "ChassisCtrl::Update()",
+        "frame": 408,
+        "max_depth": "1192 + Unknown Stack Size",
+        "detail": "Thumb, 280 bytes, Stack size 408 bytes, chassis_control.o(.text._ZN11ChassisCtrl6UpdateEv"
+      },
+      {
+        "symbol": "ChassisCtrl::stop_all()",
+        "frame": 24,
+        "max_depth": "52",
+        "detail": "Thumb, 120 bytes, Stack size 24 bytes, chassis_control.o(.text._ZN11ChassisCtrl8stop_allEv"
+      },
+      {
+        "symbol": "ChassisCtrl::ChassisCtrl()",
+        "frame": 112,
+        "max_depth": "460 + Unknown Stack Size",
+        "detail": "Thumb, 312 bytes, Stack size 112 bytes, chassis_control.o(.text._ZN11ChassisCtrlC2Ev"
+      },
+      {
+        "symbol": "ChassisCtrl::ChassisCtrl__sub_object()",
+        "frame": 112,
+        "max_depth": null,
+        "detail": "Thumb, 312 bytes, Stack size 112 bytes, chassis_control.o(.text._ZN11ChassisCtrlC2Ev"
+      },
+      {
+        "symbol": "ChassisCtrl::~ChassisCtrl__sub_object()",
+        "frame": 16,
+        "max_depth": "36",
+        "detail": "Thumb, 34 bytes, Stack size 16 bytes, control_task.o(.text._ZN11ChassisCtrlD2Ev"
+      },
+      {
+        "symbol": "control_task",
+        "frame": 32,
+        "max_depth": "1224 + Unknown Stack Size",
+        "detail": "Thumb, 174 bytes, Stack size 32 bytes, control_task.o(.text.control_task"
+      }
+    ]
+  },
+  "preservation": {
+    "moved_methods": 12,
+    "all_cpp_definitions_identical": 27,
+    "each_definition_unique": true,
+    "class_header_raw_sha256": "a469359bea8dec4e8bb49d04645e4def6677aa95f96aa6dd58884d5d1408f635",
+    "test_expectations_unchanged": true,
+    "library_git_subtrees": {
+      "CHASSIS/user/core": "5a75726123c5e70582d0f57d7b1710aa4f879779",
+      "GIMBAL/user/core": "a86074d20f7b4debe1e42cf72d72eb43d0ab9c97"
+    },
+    "source_lines_before": 701,
+    "entry_source_lines_after": 284,
+    "motion_source_lines_after": 421
+  },
+  "tools": {
+    "msvc": "19.44.35217 x64, Visual Studio 2022",
+    "mdk": "5.39.0.0",
+    "arm_compiler": "6.21 [5ec1fd00]",
+    "device_pack": "Keil.STM32F4xx_DFP.2.13.0",
+    "powershell": "7.6.9"
+  },
+  "execution": {
+    "host_commands_each_snapshot": [
+      "pwsh -NoProfile -File <SNAPSHOT>/tools/check_controller.ps1 -Controller chassis -OutputDirectory <OUTPUT>/default",
+      "pwsh -NoProfile -File <SNAPSHOT>/tools/check_controller.ps1 -Controller chassis -OfficialNavigation -OutputDirectory <OUTPUT>/official"
+    ],
+    "target_command_each_snapshot": "UV4.exe -r <SNAPSHOT>/CHASSIS/MDK-ARM/Board_C_F407.uvprojx -t Board_C_F407 -o <OUTPUT>/keil.log",
+    "before_script": "Version from baseline commit, invoked inside complete before snapshot.",
+    "after_script": "Version from staged after tree, invoked inside complete after snapshot.",
+    "source_directory_override_used": false,
+    "other_suites_or_targets_run": false
+  },
+  "limitations": [
+    "Host HAL/RTOS are simulated.",
+    "Linker stack depths retain Unknown Stack Size; no measured stack margin or task latency.",
+    "No device flashing or hardware tests."
+  ],
+  "methods_moved": [
+    {
+      "name": "run_motion_command",
+      "original_worktree_block_sha256": "05df87b4cbdc32b7f6fc55efffb9daaaa36904e9bf5f010806332b9644e7f172"
+    },
+    {
+      "name": "apply_manual_translation",
+      "original_worktree_block_sha256": "765121975739c3c624ff1a65b6b432938e34196b2f2c2e19340f76a658e2b43d"
+    },
+    {
+      "name": "calculate_wheel_targets",
+      "original_worktree_block_sha256": "ae42467509efaf089c7adeda4fe6bee4d59a119d5a277a2713cb330d655a4b8b"
+    },
+    {
+      "name": "calculate_feedforward",
+      "original_worktree_block_sha256": "a8b841afa11d3ff7a74983ec50addc43ce079f635c9099dfb227ccb67f35ca01"
+    },
+    {
+      "name": "run_wheel_speed_control",
+      "original_worktree_block_sha256": "950256e1fe6d299d594f899e72b6b4b463e3676755dd9614feee8d41dc282858"
+    },
+    {
+      "name": "make_dynamics",
+      "original_worktree_block_sha256": "aad9005fcd08727572d27f8691f283fbbdd8b3c2c9001fbfd874e322e5922622"
+    },
+    {
+      "name": "make_linear_planner_config",
+      "original_worktree_block_sha256": "efe386369534e5e14afc6c300e6b0c6a5363f5ea4c19b59b8f22f02f5db97a17"
+    },
+    {
+      "name": "make_angular_planner_config",
+      "original_worktree_block_sha256": "6283b5840ee72db8715386f5f2d4c298d998e20c625278cadcc64a148d1968dd"
+    },
+    {
+      "name": "force_ff_config_valid",
+      "original_worktree_block_sha256": "8e4da0f33ce8fde6505936e4ee6a6b39425ff8fa152696963f0b41eff207f293"
+    },
+    {
+      "name": "power_control_config_valid",
+      "original_worktree_block_sha256": "6a9616da34f1b34805ad6cafe21e7bab124e3cc0f29e97aaf498a83d37a5c993"
+    },
+    {
+      "name": "torque_to_raw_unclamped",
+      "original_worktree_block_sha256": "ed88b9a0450ac719ace62743866b6e9731505bef752b6f20c84dfe610c55356e"
+    },
+    {
+      "name": "clamp_current",
+      "original_worktree_block_sha256": "474824e7fc5a4e259c087ce2df868a19fa3531dcba977a8e19c01c2f6251475f"
+    }
+  ],
+  "host_traces_byte_identical": true,
+  "hex_byte_identical": true,
+  "all_recorded_stack_frames_and_depths_unchanged": true,
+  "source_whitespace_check": {
+    "command": "git -c core.whitespace=-blank-at-eof diff --cached --check",
+    "retained_original_method_separator": "chassis_control_motion.cpp line 421 retains the moved block blank separator; method/comment bytes preserved."
+  }
+}

@@ -15,16 +15,22 @@ $fixture = Join-Path $repo 'tests/controllers'
 $hal = Join-Path $repo 'tests/chassis_command'
 $compiler = (Get-Command cl.exe -CommandType Application).Source
 if (!$SourceDirectory) { $SourceDirectory = Join-Path $board 'RtosTask' }
+if ($Controller -eq 'chassis' -and
+    (Resolve-Path -LiteralPath $SourceDirectory).Path -ne (Resolve-Path -LiteralPath (Join-Path $board 'RtosTask')).Path) {
+    throw 'Run this script inside the complete chassis source snapshot; SourceDirectory must belong to that snapshot.'
+}
 $build = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $rtos = (New-Item -ItemType Directory -Path (Join-Path $build 'RtosTask')).FullName
 $name = $Controller + '_control'
-foreach ($ext in 'cpp', 'hpp') {
-    $inputPath = Join-Path $SourceDirectory "$name.$ext"
-    $copyPath = Join-Path $rtos "$name.$ext"
+$productionFiles = @("$name.cpp", "$name.hpp")
+if ($Controller -eq 'chassis') { $productionFiles += 'chassis_control_motion.cpp' }
+foreach ($file in $productionFiles) {
+    $inputPath = Join-Path $SourceDirectory $file
+    $copyPath = Join-Path $rtos $file
     Copy-Item -LiteralPath $inputPath -Destination $copyPath
     $hash = (Get-FileHash -LiteralPath $inputPath).Hash
-    if ((Get-FileHash -LiteralPath $copyPath).Hash -ne $hash) { throw "Source copy differs: $name.$ext" }
-    Write-Host "$name.$ext SHA-256 $hash"
+    if ((Get-FileHash -LiteralPath $copyPath).Hash -ne $hash) { throw "Source copy differs: $file" }
+    Write-Host "$file SHA-256 $hash"
 }
 
 if ($OfficialNavigation) {
@@ -38,6 +44,7 @@ if ($OfficialNavigation) {
 
 $sources = @((Join-Path $rtos "$name.cpp"), (Join-Path $board 'communication/robot_state.cpp'), (Join-Path $fixture ($name + '_test.cpp')))
 if ($Controller -eq 'chassis') {
+    $sources += (Join-Path $rtos 'chassis_control_motion.cpp')
     $sources += (Join-Path $board 'RtosTask/chassis_command.cpp')
 }
 Push-Location -LiteralPath $build

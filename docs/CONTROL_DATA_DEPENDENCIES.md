@@ -1,6 +1,6 @@
 # SENTRY 控制数据依赖与采样合同
 
-基线：`fbe222fd2022b95911e5f765cd27da241509f348`。这是现状审查及待批准方案；本轮不改变数据布局、采样、时间、协议和保护。总入口见[第二阶段审查](PHASE2_MAINTAINABILITY_REVIEW.md)。
+基线：`fbe222fd2022b95911e5f765cd27da241509f348`。B1 完成后已同步 ChassisCtrl 文件路径和行号；数据布局、采样、时间、协议和保护仍保持该审查基线。依赖参数化方案属于尚未批准的 B6。总入口见[第二阶段审查](PHASE2_MAINTAINABILITY_REVIEW.md)。
 
 ## 1. 上下文与一致性边界
 
@@ -58,7 +58,7 @@ W 为本板写入者，R 为本板读取者；“对端导入/清空”表示跨
 | 云台 `motion_gate` | Gimbal `publish_motion_gate`，失败路径可再次发布 false | USB SendState；BoardRun TX | 姿态状态/到位确认。底盘当前不 Import 这个板间块，也不用它控制，禁止假设存在锁车 ACK。 |
 | 云台 `pitch_cmd`、`roll_cmd` | Gimbal 发布零电流镜像与 enable | 本次现役扫描未见消费者 | 真正驱动通道是 MIT。暂不删除镜像、改协议或推断未来用途。 |
 
-可复核入口：`CHASSIS/RtosTask/chassis_command.cpp:59,122,167,222`，`chassis_control.cpp:102,114,171,319,515`，`chassis_odometry.cpp:39,158,234`；`GIMBAL/RtosTask/gimbal_control.cpp:426,952,972,1899,2195,2288,2321,2346`，`shooter_control.cpp:435,759,831`；两板 `can_send_task.cpp`、云台 `remote_task.cpp:47,62`、`host_communication.cpp:45,146,182,215,262,287`；`shared/boards_communication.cpp:163,218,232,337`。
+可复核入口：`CHASSIS/RtosTask/chassis_command.cpp:59,122,167,222`，`chassis_control.cpp:100,112,133` 与 `chassis_control_motion.cpp:47,195`，`chassis_odometry.cpp:39,158,234`；`GIMBAL/RtosTask/gimbal_control.cpp:426,952,972,1899,2195,2288,2321,2346`，`shooter_control.cpp:435,759,831`；两板 `can_send_task.cpp`、云台 `remote_task.cpp:47,62`、`host_communication.cpp:45,146,182,215,262,287`；`shared/boards_communication.cpp:163,218,232,337`。
 
 声明完整性补充：底盘 RobotState 中的 `vision/main_imu/big_imu`、`base_fb/base_cmd/base_status/base_mit`、`yaw_fb/yaw_cmd`、`pitch_fb/pitch_cmd/pitch_status/pitch_mit`、`roll_fb/roll_cmd/roll_status/roll_mit`、三摩擦轮的 fb/cmd 和 dial_fb/cmd，在本次两现役目标的应用/通信路径未见活动读写；云台 `motion_command` 和 `wheel_fb/wheel_cmd` 亦然。它们是现存声明，不构成本轮移除授权。库与历史工程不能仅按同名通道归入现役。
 

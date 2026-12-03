@@ -1,6 +1,6 @@
 # SENTRY 工程架构与人工可维护性重构方案
 
-第二阶段状态：以 `fbe222fd2022b95911e5f765cd27da241509f348` 为基线的[人工可维护性审查与实施方案](PHASE2_MAINTAINABILITY_REVIEW.md)已补充。下文 P0–P4 的完成状态仅指上一阶段已记录的局部整理和软件验收，不表示大型控制类职责解耦、全局依赖显式化或模型来源闭环已经完成。第二阶段所有代码批次待人工确认。
+第二阶段状态：以 `fbe222fd2022b95911e5f765cd27da241509f348` 为基线的[人工可维护性审查与实施方案](PHASE2_MAINTAINABILITY_REVIEW.md)已补充。下文 P0–P4 的完成状态仅指上一阶段已记录的局部整理和软件验收，不表示大型控制类职责解耦、全局依赖显式化或模型来源闭环已经完成。B1 已正式批准并完成职责分文件及必要底盘验证，结果见[统一报告 B1](REFACTOR_TEST_REPORT.md#b1)。B2–B7 仍待人工确认，本批不自动推进。
 
 > 版本 V1.4 · 2026-12-03
 >
@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | 底盘任务 | `CHASSIS/RtosTask/control_task.cpp:14–37` 的 `control_task` 保留名义 1 ms 控制及 10 ms 里程计条件 | 保留时序与看门狗位置，实际耗时待测 |
 | 云台控制 | `GIMBAL/RtosTask/gimbal_control.cpp:426–653,656–705` 的 `GimbalCtrl::Update` 组织输入、模式和输出，独立的 `update_mode_transition` 处理进入及退出模式的状态过渡 | 保留采样和输出时序，主机前后轨迹一致 |
-| 底盘指令与保护 | `CHASSIS/RtosTask/chassis_command.cpp:59–119,122–165` 的 `ChassisCmd::Update` 做指令仲裁，`apply_manual_command` 计算手动轴与跟随。执行层保护仍位于 `CHASSIS/RtosTask/chassis_control.cpp:56–95,620–639` | ChassisCmd 批次本地复核通过，实机待验 |
+| 底盘指令与保护 | `CHASSIS/RtosTask/chassis_command.cpp:59–119,122–165` 的 `ChassisCmd::Update` 做指令仲裁，`apply_manual_command` 计算手动轴与跟随。执行层保护仍位于 `CHASSIS/RtosTask/chassis_control.cpp:54–94,217–241` | ChassisCmd 批次本地复核通过，实机待验 |
 | 发射机构 | `GIMBAL/RtosTask/control_task.cpp:59–67` 初始化并调用 `ShooterCtrl::Update`，实现入口在 `GIMBAL/RtosTask/shooter_control.cpp:30` | 记录现有入口、依赖及维护边界 |
 | 双板数据 | 两板 `communication/robot_data.hpp` 的 `Snapshot<T>` 在底盘第 519–539 行、云台第 509–529 行各自定义并使用临界区 | 核对板级字段、布局及各自采样点 |
 | 状态机 | `shared/sentry_fsm.hpp:70,222` 的 `MatchTaskFSM::update` 和 `PoseFSM::update` 已接入应用 | 保留现有状态机和接口 |
@@ -230,7 +230,7 @@ P0–P4 的软件工作已完成。P1a 云台 VOFA 和 P1b 首批 `ChassisCmd` �
 | --- | --- | --- |
 | P1a，完成本地验证 | `GIMBAL/RtosTask/control_task.cpp:32–52,56–69` 提取同文件诊断函数，保留原时钟、档位及 DMA 行为。 | 改前改后命令和静态栈保留于 [P1a 历史证据](REFACTOR_TEST_REPORT.md#p1a)。最终 VOFA 12 项复跑通过。 |
 | P1b ChassisCmd，完成本地验证 | `CHASSIS/RtosTask/chassis_command.cpp:59–119,122–165` 提取手动指令私有方法，保留采样、来源、状态及发布。 | 固定输入轨迹和双板历史结果见 [ChassisCmd 历史证据](REFACTOR_TEST_REPORT.md#p1b-chassiscmd)。正式配置生产许可已在最终矩阵补验。 |
-| P1b 底盘与云台控制，完成本地验证 | `CHASSIS/RtosTask/chassis_control.cpp:102–131` 分离轮反馈和离线环复位。 `GIMBAL/RtosTask/gimbal_control.cpp:495–505,656–705` 归拢模式过渡与复位，原视觉与姿态逻辑保持。 | 三组前后生产入口轨迹逐字节一致，分别覆盖停机、恢复、接管、功率或反馈边界、VISION 失锁宽限。 |
+| P1b 底盘与云台控制，完成本地验证 | `CHASSIS/RtosTask/chassis_control.cpp:100–127` 分离轮反馈和离线环复位。 `GIMBAL/RtosTask/gimbal_control.cpp:495–505,656–705` 归拢模式过渡与复位，原视觉与姿态逻辑保持。 | 三组前后生产入口轨迹逐字节一致，分别覆盖停机、恢复、接管、功率或反馈边界、VISION 失锁宽限。 |
 | P2a，完成状态与控制权审查 | 在 [维护索引](ARCHITECTURE.md) 记录指令、执行、姿态、输出和各层独立许可。保持现有状态机和信号消费次序。 | 主机正式配置运行了 ChassisCmd 与 ChassisCtrl，调试与正式目标也分别编译链接。 |
 | P2b，完成布局及两角色回归 | 现有 `BoardRun` 已共用，两个 `RobotState` 含板级通道及独立采样。保留现有板级声明和布局。 | 真实板间任务针对两个角色验证固定线上帧、坏 CRC、方向、源时间去重、过期及重启清理。 |
 | P3，完成参数与工程索引 | 保留 `robot_config.hpp` 入口和现有 `RtosTask`、`communication` 目录。两工程的直接编译引用已足够定位，记录参数来源、生效方式及待确认标定。 | 保留实际路径、配置值、编译引用和发布边界。正式模式采用独立临时配置。 |

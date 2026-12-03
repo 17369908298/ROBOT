@@ -61,6 +61,13 @@
       "path": "release-verification.json",
       "sha256": "067a1b74d57b5e307687dacad82844109ba760a5c23f025182e6948d987ec480",
       "lines": 206
+    },
+    "b1-motion": {
+      "path": "b1-motion.json",
+      "sha256": "a2869e8b083e0e82f41e360c42c605f3190ca5b3191e718b802da46ea8684d3b",
+      "lines": 584,
+      "baseline_commit": "e1dbbad5a6f83482b299ca9363c0238ee19707b7",
+      "scope": "B1 only; original sources_final and prior results remain historical."
     }
   },
   "host_runs": {
