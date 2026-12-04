@@ -483,6 +483,15 @@ struct GimbalConfig
                 float integral_reset_rad{0.15f};
             } angle_pid{};
 
+            // 默认沿用原 PID。enable 是下次正常变形入口的启用请求。
+            struct LagCompensation
+            {
+                bool enable{false};
+                float gain_ratio{2.0f};
+                float pole_hz{0.1f};
+                float lag_limit_radps{1.0f};
+            } lag{};
+
             float mit_kd{0.8f};
         } base{};
 

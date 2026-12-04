@@ -2,6 +2,7 @@
 #include "user/core/Alg/Omni/dual_yaw_control.hpp"
 #include "user/core/Alg/Omni/fsm.hpp"
 #include "user/core/Alg/Omni/time_pid.hpp"
+#include "user/core/Alg/Omni/lag_position_control.hpp"
 #include "user/core/Alg/Omni/roll_control.hpp"
 #include "user/core/Alg/Omni/torque_current_converter.hpp"
 #include "user/core/Alg/Omni/speed_planner.hpp"
@@ -260,6 +261,13 @@ class GimbalCtrl
     struct Tf
     {
         TransformAxis base{};
+        struct BaseLag
+        {
+            ALG::Omni::LagPositionControl controller{};
+            bool selected{};       // 本轮变形锁存的算法选择。
+            float applied_kp{};    // 本轮姿态控制实际使用的角度环比例增益（1/s）。
+            float applied_mit_kd{}; // 当前姿态控制命令的驱动速度阻尼系数。
+        } base_lag{};
         float base_planned_rad{};
         float roll_ref_rad{cfg::gimbal.roll.reference.transform_rad};
         struct Sync
@@ -366,6 +374,8 @@ class GimbalCtrl
     bool normal_roll_ref_reached() const;
     void reset_tf_ctrls();
     void update_tf_tuning();
+    bool update_tf_base_lag_config();
+    void reset_tf_base_lag(bool end_transform);
     bool set_refs_from_imus(const Sentry::IMUData &main_imu, const Sentry::IMUData &base_imu);
     bool sync_refs_from_imus(const Sentry::IMUData &main_imu, const Sentry::IMUData &base_imu);
     bool update_control(OnmiGimbalMode mode, const Sentry::IMUData &main_imu,

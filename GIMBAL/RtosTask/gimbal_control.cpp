@@ -134,7 +134,7 @@ void GimbalCtrl::Update()
     if (current_mode == OnmiGimbalMode::STOP || current_mode == OnmiGimbalMode::ARMING ||
         current_mode == OnmiGimbalMode::COUNT)
     {
-
+        reset_tf_base_lag(true);
         if (tf_.fsm.switching())
         {
             tf_.fsm.force_fault();
@@ -658,6 +658,11 @@ bool GimbalCtrl::Init()
     static_assert(cfg::gimbal.input.base_imu_yaw_axis < 3U,
                   "OnmiGimbal::base_imu_yaw_axis 必须选择 angle_deg[0..2]");
 
+    reset_tf_base_lag(true);
+    // Watch 首次读取可能包含非法值，先建立有效的旧 PID 配置。
+    const auto &base = cfg::gimbal.transform.base.angle_pid;
+    tf_.base.angle_pid.set_config({base.kp, base.ki, base.kd, base.output_max,
+                                  base.output_min, base.integral_max});
     configure_gimbal_ctrls();
     reset_pids();
     tf_.fsm.reset();
@@ -705,12 +710,33 @@ void GimbalCtrl::TransformAxis::update_integral_separation(float enter_rad, floa
     integral_reset_rad = reset_rad;
 }
 
+bool GimbalCtrl::update_tf_base_lag_config()
+{
+    const auto &base = gimbal_tf_tuning.base;
+    const float kp = base.angle_pid.kp;
+    const float min_radps = base.angle_pid.output_min;
+    const float max_radps = base.angle_pid.output_max;
+    // J6006_2EC 在 DmMotor.hpp 中使用 ±30 rad/s，驱动未公开编码常量。
+    // 该边界只用于 Lag 的速度余量，旧 PID 的限幅路径保持原样。
+    constexpr float j6006_mit_speed_limit_radps = 30.0f;
+    const float limit_radps = std::min(std::fabs(cfg::gimbal.base.mit.speed_limit_radps),
+                                      j6006_mit_speed_limit_radps);
+    if (!std::isfinite(min_radps) || !std::isfinite(max_radps))
+        return false;
+
+    return tf_.base_lag.controller.set_config({
+        true, kp, base.lag.gain_ratio, base.lag.pole_hz, base.lag.lag_limit_radps,
+        std::max(min_radps, -limit_radps), std::min(max_radps, limit_radps)});
+}
+
 void GimbalCtrl::update_tf_tuning()
 {
     const auto &base = gimbal_tf_tuning.base;
     const auto &yaw = gimbal_tf_tuning.yaw;
     const auto &pitch = gimbal_tf_tuning.pitch;
     apply_tf_pid_config(tf_.base.angle_pid, base.angle_pid);
+    if (tf_.base_lag.selected)
+        update_tf_base_lag_config();
     apply_tf_pid_config(tf_.yaw.angle_pid, yaw.angle_pid);
     apply_tf_pid_config(tf_.yaw_speed_pid, yaw.speed_pid);
     apply_tf_pid_config(tf_.pitch.angle_pid, {pitch.angle_pid.kp, pitch.angle_pid.ki, pitch.angle_pid.kd,
@@ -796,8 +822,24 @@ bool GimbalCtrl::update_tf_control(const Sentry::MotorFeedback &yaw_fb,
     update_tf_tuning();
     tf_.base_planned_rad = base_ref_rad;
     const float base_setpoint_rad = shortest_setpoint_rad(base_ref_rad, base_motor.angle_rad);
-    base_.loop.raw_ref_radps = tf_.base.angle_pid.update(base_setpoint_rad, base_motor.angle_rad, DT_SEC);
-    base_.loop.ref_radps = clamp_speed_radps(base_.loop.raw_ref_radps, cfg::gimbal.base.mit.speed_limit_radps);
+    float base_ref_radps;
+    if (tf_.base_lag.selected)
+    {
+        auto &lag = tf_.base_lag.controller;
+        const auto &output = lag.update(base_setpoint_rad - base_motor.angle_rad, DT_SEC);
+        if (!output.valid)
+            return false;
+        tf_.base_lag.applied_kp = lag.get_config().kp;
+        base_.loop.raw_ref_radps = output.raw_ref_radps;
+        base_ref_radps = output.ref_radps;
+    }
+    else
+    {
+        tf_.base_lag.applied_kp = tf_.base.angle_pid.get_config().kp;
+        base_.loop.raw_ref_radps = tf_.base.angle_pid.update(base_setpoint_rad, base_motor.angle_rad, DT_SEC);
+        base_ref_radps = base_.loop.raw_ref_radps;
+    }
+    base_.loop.ref_radps = clamp_speed_radps(base_ref_radps, cfg::gimbal.base.mit.speed_limit_radps);
     base_.loop.speed_radps = base_motor.speed_radps;
     base_.loop.torque_nm = 0.0f;
     base_.loop.dist_torque_nm = 0.0f;
@@ -963,10 +1005,14 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
     switch (tf_.fsm.state())
     {
     case App::Onmi::TransformState::TO_TRANSFORM_ALIGN:
-
+        reset_tf_base_lag(true);
         if (!capture_tf_refs())
         {
             tf_.fsm.force_fault();
+        }
+        else if (gimbal_tf_tuning.base.lag.enable)
+        {
+            tf_.base_lag.selected = update_tf_base_lag_config();
         }
         reset_tf_ctrls();
         break;
@@ -977,7 +1023,7 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
         break;
 
     case App::Onmi::TransformState::TO_NORMAL_SYNC:
-
+        reset_tf_base_lag(true);
         if (normal_recovery_requested)
         {
             if (!capture_normal_recovery_refs())
@@ -1006,6 +1052,7 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
         break;
 
     case App::Onmi::TransformState::NORMAL:
+        reset_tf_base_lag(true);
         tf_.sync_done = false;
         tf_.from_stop = false;
 
@@ -1134,6 +1181,14 @@ bool GimbalCtrl::normal_roll_ref_reached() const
            std::fabs(roll_.motor.speed_radps) <= cfg::gimbal.transform.arrival.speed_tolerance_radps;
 }
 
+void GimbalCtrl::reset_tf_base_lag(bool end_transform)
+{
+    tf_.base_lag.controller.reset();
+    tf_.base_lag.applied_kp = tf_.base_lag.applied_mit_kd = 0.0f;
+    if (end_transform)
+        tf_.base_lag.selected = false;
+}
+
 void GimbalCtrl::reset_tf_ctrls()
 {
     tf_.base.angle_pid.reset();
@@ -1153,6 +1208,7 @@ void GimbalCtrl::publish_control(bool enable)
         // 变形阶段的速度环在电机驱动内闭合。
         base_cmd.vel_radps = base_.loop.ref_radps;
         base_cmd.kd = valid_tuning_value(gimbal_tf_tuning.base.mit_kd, cfg::gimbal.transform.base.mit_kd, 0.0f, 5.0f);
+        tf_.base_lag.applied_mit_kd = base_cmd.kd;
     }
     else if (!tf_dm_control)
     {
@@ -1310,7 +1366,8 @@ void GimbalCtrl::publish_yaw_joint(const Sentry::MotorFeedback &base_fb)
 
 void GimbalCtrl::publish_stop()
 {
-
+    // 同一变形若暂停后重新就绪，保留锁存选择并从零补偿开始。
+    reset_tf_base_lag(!tf_.fsm.owns_control() || tf_.fsm.faulted());
     const bool preserve_sentry_phase =
         state_.fsm.state() == OnmiGimbalMode::SENTRY && sentry_.ready;
     const std::uint32_t saved_sentry_started_at_ms = sentry_.since_ms;
