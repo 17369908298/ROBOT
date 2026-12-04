@@ -75,7 +75,7 @@ struct GimbalConfig
         {
             float integral_separation_rad{0.07f};
             float integral_reset_rad{0.15f};
-            float kp{13.0f};
+            float kp{20.0f};
             float ki{0.0f};
             float kd{0.0f};
             float output_max{30.0f};
@@ -136,7 +136,7 @@ struct GimbalConfig
         struct Manual
         {
             float q_deadband_rad{0.08f};
-            float q_kp_radps_per_rad{3.5f};
+            float q_kp_radps_per_rad{4.0f};
             float speed_limit_radps{5.0f};
             float accel_limit_radps2{50.0f};
             float jerk_limit_radps3{500.0f};
@@ -160,7 +160,7 @@ struct GimbalConfig
         // 底盘速度环 PID，输出限幅单位为 N·m。
         struct SpeedPid
         {
-            float kp{3.20f};
+            float kp{4.2f};
             float ki{0.0f};
             float kd{0.0f};
             float output_max{10.0f};
@@ -241,10 +241,10 @@ struct GimbalConfig
             {
                 float kp_radps_per_rad{8.0f};
                 float speed_limit_radps{4.0f};
-                float accel_limit_radps2{20.0f};
+                float accel_limit_radps2{30.0f};
                 float motion_trend_cutoff_hz{0.6f};
-                float motion_speed_start_radps{0.08f};
-                float motion_speed_full_radps{0.40f};
+                float motion_speed_start_radps{0.1f};
+                float motion_speed_full_radps{0.80f};
                 float motion_rise_time_sec{0.03f};
                 float motion_release_time_sec{0.20f};
                 float anchor_follow_time_sec{0.02f};
@@ -356,7 +356,7 @@ struct GimbalConfig
             // 巡逻轴的编码器角度环 PID。
             struct EncoderAnglePid
             {
-                float kp{12.0f};
+                float kp{20.0f};
                 float ki{0.0f};
                 float kd{0.0f};
                 float output_max{30.0f};
@@ -369,7 +369,7 @@ struct GimbalConfig
             // yaw 编码器速度环 PID，输出为转矩。
             struct EncoderSpeedPid
             {
-                float kp{0.185f};
+                float kp{0.2f};
                 float ki{0.0f};
                 float kd{0.0f};
                 float output_max{1.223f};
@@ -433,9 +433,9 @@ struct GimbalConfig
         // roll S 曲线轨迹的速度、加速度和加加速度上限。
         struct Trajectory
         {
-            float max_speed_radps{5.0f};
-            float max_accel_radps2{25.0f};
-            float max_jerk_radps3{150.0f};
+            float max_speed_radps{6.0f};
+            float max_accel_radps2{30.0f};
+            float max_jerk_radps3{250.0f};
         } trajectory{};
 
         // roll 重力前馈系数及补偿相位。
@@ -453,7 +453,7 @@ struct GimbalConfig
         // 变形时底盘、yaw 和 pitch 轴的目标角。
         struct Reference
         {
-            float base_rad{4.848f};
+            float base_rad{5.846f};
             float yaw_rad{5.275f};
             float pitch_rad{5.580f};//PITCH角度
         } reference{};
@@ -461,10 +461,10 @@ struct GimbalConfig
         // 判定各轴到位所需的角度误差和速度阈值。
         struct Arrival
         {
-            float angle_tolerance_rad{0.2f};
+            float angle_tolerance_rad{0.05f};
             float speed_tolerance_radps{0.80f};
         } arrival{};
-        std::uint16_t stable_cycles{30U};
+        std::uint16_t stable_cycles{20U};
         std::uint32_t phase_timeout_ms{3000U};
 
         // Base 变形时由主控闭合角度环，驱动通过 MIT Kd 闭合速度环。
@@ -473,11 +473,11 @@ struct GimbalConfig
             // 角度环输入 rad，输出 rad/s。
             struct AnglePid
             {
-                float kp{6.0f};
-                float ki{0.0f};
+                float kp{30.0f};
+                float ki{1.0f};
                 float kd{0.0f};
-                float output_max{20.0f};
-                float output_min{-20.0f};
+                float output_max{30.0f};
+                float output_min{-30.0f};
                 float integral_max{5.0f};
                 float integral_separation_rad{0.07f};
                 float integral_reset_rad{0.15f};
@@ -486,13 +486,13 @@ struct GimbalConfig
             // 默认沿用原 PID。enable 是下次正常变形入口的启用请求。
             struct LagCompensation
             {
-                bool enable{false};
-                float gain_ratio{2.0f};
-                float pole_hz{0.1f};
-                float lag_limit_radps{1.0f};
+                bool enable{true};
+                float gain_ratio{3.5f};
+                float pole_hz{10.0f};
+                float lag_limit_radps{2.0f};
             } lag{};
 
-            float mit_kd{0.8f};
+            float mit_kd{1.6f};
         } base{};
 
         // 变形时 yaw 轴角度环和速度环。

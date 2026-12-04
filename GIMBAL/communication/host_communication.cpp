@@ -146,18 +146,15 @@ void Consume()
 bool SendState(uint32_t now)
 {
     const auto task = sentry_data.match_task.read();
-    const auto gate = sentry_data.motion_gate.read();
+    const auto transform_state = sentry_data.motion_gate.read().state;
     const uint8_t task_state = task.valid != 0U && Sentry::Time::fresh(task.timestamp, 100U) &&
                                        static_cast<uint8_t>(task.state) <= 3U
                                    ? static_cast<uint8_t>(task.state) : 0U;
     uint8_t pose_state = 1U;
-    if (gate.is_online() && gate.pose_confirmed != 0U)
-    {
-        if (gate.state == App::Chassis::GimbalMotionGateState::NORMAL)
-            pose_state = 0U;
-        else if (gate.state == App::Chassis::GimbalMotionGateState::TRANSFORM)
-            pose_state = 2U;
-    }
+    if (transform_state == App::Chassis::GimbalMotionGateState::NORMAL)
+        pose_state = 0U;
+    else if (transform_state == App::Chassis::GimbalMotionGateState::TRANSFORM)
+        pose_state = 2U;
     if (last_pose == pose_state && last_task == task_state && now - last_state_tx < 50U)
         return false;
 

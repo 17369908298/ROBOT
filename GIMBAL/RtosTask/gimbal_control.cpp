@@ -166,11 +166,10 @@ void GimbalCtrl::Update()
                       pose_ready);
     }
 
-    publish_motion_gate(pose_ready);
+    publish_motion_gate();
 
-    auto stop_after_gate_failure = [&]()
+    const auto stop_after_control_failure = [&]()
     {
-        publish_motion_gate(false);
         publish_stop();
         state_.stopped = true;
     };
@@ -213,7 +212,7 @@ void GimbalCtrl::Update()
                                                     state_.base_imu_online, state_.motors_ready,
                                                     state_.fb_stale)))
         {
-            stop_after_gate_failure();
+            stop_after_control_failure();
             return;
         }
         if (tf_.fsm.owns_control())
@@ -221,7 +220,7 @@ void GimbalCtrl::Update()
 
             if (!update_tf_control(in.smallFb, in.pitchFb))
             {
-                stop_after_gate_failure();
+                stop_after_control_failure();
                 return;
             }
         }
@@ -232,7 +231,7 @@ void GimbalCtrl::Update()
 
                 if (!sync_refs_from_imus(in.mainImu, in.bigImu))
                 {
-                    stop_after_gate_failure();
+                    stop_after_control_failure();
                     return;
                 }
                 tf_.external_pending = false;
@@ -242,7 +241,7 @@ void GimbalCtrl::Update()
 
             if (!set_ref(current_mode, in.remote, in.mainImu, in.bigImu, in.vision))
             {
-                stop_after_gate_failure();
+                stop_after_control_failure();
                 return;
             }
 
@@ -250,7 +249,7 @@ void GimbalCtrl::Update()
 
             if (!update_control(current_mode, in.mainImu, in.bigImu, in.smallFb))
             {
-                stop_after_gate_failure();
+                stop_after_control_failure();
                 return;
             }
         }
@@ -269,9 +268,7 @@ void GimbalCtrl::Update()
             tf_.fsm.faulted() || !tf_.fsm.owns_control() ||
             !update_tf_control(in.smallFb, in.pitchFb))
         {
-            publish_motion_gate(false);
-            publish_stop();
-            state_.stopped = true;
+            stop_after_control_failure();
             return;
         }
         publish_control(true);
@@ -1066,18 +1063,19 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
     }
 }
 
-void GimbalCtrl::publish_motion_gate(bool pose_ready)
+void GimbalCtrl::publish_motion_gate()
 {
-
     App::Chassis::GimbalMotionGate gate{};
     switch (tf_.fsm.state())
     {
     case App::Onmi::TransformState::NORMAL:
         gate.state = App::Chassis::GimbalMotionGateState::NORMAL;
+        gate.pose_confirmed = 1U;
         break;
     case App::Onmi::TransformState::TRANSFORM:
         gate.state = App::Chassis::GimbalMotionGateState::TRANSFORM;
         gate.tf_complete = 1U;
+        gate.pose_confirmed = 1U;
         break;
     case App::Onmi::TransformState::FAULT:
         gate.state = App::Chassis::GimbalMotionGateState::FAULT;
@@ -1093,18 +1091,6 @@ void GimbalCtrl::publish_motion_gate(bool pose_ready)
         break;
     }
 
-    const bool arrived = gate.state == App::Chassis::GimbalMotionGateState::NORMAL
-                             ? normal_roll_ref_reached()
-                             : gate.state == App::Chassis::GimbalMotionGateState::TRANSFORM &&
-                                   tf_axes_reached() && tf_roll_reached(tf_.roll_ref_rad);
-    if (pose_ready && arrived)
-    {
-        if (state_.pose_stable_count < cfg::gimbal.transform.stable_cycles)
-            ++state_.pose_stable_count;
-    }
-    else
-        state_.pose_stable_count = 0U;
-    gate.pose_confirmed = state_.pose_stable_count >= cfg::gimbal.transform.stable_cycles ? 1U : 0U;
     gate.timestamp = Sentry::Time::now_ms();
     sentry_data.motion_gate.publish(gate);
 }

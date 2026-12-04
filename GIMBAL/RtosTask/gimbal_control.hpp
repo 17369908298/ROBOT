@@ -303,7 +303,6 @@ class GimbalCtrl
         App::Onmi::GimbalModeRequest request{};
         ALG::Omni::FSM<OnmiGimbalMode> fsm{};
         bool navigation_selected{};
-        std::uint16_t pose_stable_count{};
         bool stopped{true};
         bool remote_online{}, main_imu_online{}, base_imu_online{}, motors_ready{}, fb_stale{};
         std::uint8_t s1{}, s2{};
@@ -363,7 +362,7 @@ class GimbalCtrl
     void update_mode_switch_blend(std::uint32_t now_ms);
     void set_roll_mode_ref(OnmiGimbalMode mode);
     void update_tf_fsm(bool tf_requested, bool normal_recovery_requested, bool pose_ready);
-    void publish_motion_gate(bool pose_ready);
+    void publish_motion_gate();
     bool update_tf_control(const Sentry::MotorFeedback &yaw_fb,
                            const Sentry::MotorFeedback &pitch_fb);
     bool capture_tf_refs();

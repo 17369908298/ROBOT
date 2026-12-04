@@ -55,7 +55,7 @@ W 为本板写入者，R 为本板读取者；“对端导入/清空”表示跨
 | 云台 `base/pitch/roll_mit` | Gimbal `publish_control` | 各 CAN1 槽的恢复 FSM；base_mit 还被诊断读取 | pos/vel/kp/kd/torque/enable/timestamp；发布后还回写 roll 的实际施加量估计。 |
 | 云台 `yaw_cmd` | Gimbal `publish_control` | CAN2 槽 0；云台诊断 | 原始电流；量化后的力矩回写 yaw auto controller。 |
 | 云台 `fric_left/right/third_cmd`、`dial_cmd` | Shooter 三种发布路径及拨盘 override | CAN2 槽 1/2；VOFA | 默认 disabled 时不必然每轴都为零：在线摩擦轮可制动，恢复分支可覆盖拨盘。不得把所有 stop 方法合并。 |
-| 云台 `motion_gate` | Gimbal `publish_motion_gate`，失败路径可再次发布 false | USB SendState；BoardRun TX | 姿态状态/到位确认。底盘当前不 Import 这个板间块，也不用它控制，禁止假设存在锁车 ACK。 |
+| 云台 `motion_gate` | Gimbal `publish_motion_gate` 在变形状态机更新后发布 | USB SendState；BoardRun TX | 状态及由状态派生的标志。底盘当前不 Import 这个板间块，也不用它控制，禁止假设存在锁车 ACK。 |
 | 云台 `pitch_cmd`、`roll_cmd` | Gimbal 发布零电流镜像与 enable | 本次现役扫描未见消费者 | 真正驱动通道是 MIT。暂不删除镜像、改协议或推断未来用途。 |
 
 两个板内快照定义于 [control_task.cpp:11–12](../GIMBAL/RtosTask/control_task.cpp#L11-L12)。运动状态在 gimbal_control.cpp:1234 发布、在 shooter_control.cpp:437 读取。视觉状态在 gimbal_control.cpp:1268 发布、在 shooter_control.cpp:765 读取。

@@ -49,7 +49,7 @@ flowchart LR
 | 类/职责组 | 状态和寿命 | 谁推进/复位，为什么不能直接拆成临时对象 |
 | --- | --- | --- |
 | 云台轴反馈/控制 | base_/yaw_/pitch_/roll_；配置、传感状态、本轮输出、PID/滤波/观测器历史并存 | updateFeedback 更新传感量；update_control/transform/roll 推进历史；reset_pids 和 reset_control_outputs 清的集合不同；publish_control 回写实际输出。 |
-| 云台模式/保护 | state_.fsm/request/stopped、在线位、navigation_selected、pose_stable_count、heading_ms/joint_ms | Update、Stop、Init、反馈与发布方法共同访问。Init 不是整对象重建，不能假设所有字段重新归零。 |
+| 云台模式/保护 | state_.fsm/request/stopped、在线位、navigation_selected、heading_ms/joint_ms | Update、Stop、Init、反馈与发布方法共同访问。Init 不是整对象重建，不能假设所有字段重新归零。 |
 | 手动/巡逻 | manual_.planner/ready/q/raw_ref，sentry_.ready/since_ms | 模式转换和 reset 清历史；publish_stop 特别保存正在巡逻时的扫描相位；短暂不输出不等于重新起相位。 |
 | 视觉参考 | vision_.planner/angle_hold、base/state/trend/q/ref、mode/lock/alignment | reset_vis_base_planner 清 planner/hold、base/trend/q，但不会把整个 vision_ 赋零；mode 去抖、loss grace、alignment 有不同寿命。alignment 首次有效后保持，当前未见其 offset 被控制消费。 |
 | 跟踪资格 | tracking_.status/gate/feedback_ms | Update 保存原始目标和 IMU 误差，publish_vision_tracking_status 推进 gate 并发布，reset_pids 复位 gate；Shooter 消费发布的同一目标和资格。 |
@@ -82,7 +82,7 @@ flowchart LR
 | tf_ | base/yaw/pitch 三 TransformAxis；base_planned_rad、roll_ref_rad、yaw_speed_pid、fsm；sync.{base_rad,yaw_rad,pitch_rad}；align/recovery 两 AlignPath；stable_count、since_ms、sync_done、from_stop、external_pending | 进入目标、恢复目标、路径状态、PID 与控制权分开；reset_tf_ctrls 只清 PID 历史。 |
 | blend_ | active、since_ms、yaw_rad、pitch_rad | 进入时捕获的起始角与当前不断生成的目标分开。 |
 | sentry_ | since_ms、ready | 扫描相位跨特定停止发布保留。 |
-| state_ | request、fsm、navigation_selected、pose_stable_count、stopped；remote_online、main_imu_online、base_imu_online、motors_ready、fb_stale；s1、s2、heading_ms、joint_ms | 资格、模式、姿态确认、源时间去重各有职责，不合成一个总状态布尔值。 |
+| state_ | request、fsm、navigation_selected、stopped；remote_online、main_imu_online、base_imu_online、motors_ready、fb_stale；s1、s2、heading_ms、joint_ms | 资格、模式、源时间去重各有职责，不合成一个总状态布尔值。 |
 
 其余类在反向索引逐个列出运行成员；ChassisCtrl 的 wheel_[i] 内含 fb/cmd 两指针、pid、fb_online、offline。Inputs、FeedforwardTorques 是本次调用的局部值，不是长期状态。ShooterCtrl 的 dial_last_angle_deg_ 只有声明初始化，本次未找到读写；表中两列均为“—”表示这一事实，不代表遗漏。
 
@@ -148,7 +148,7 @@ flowchart LR
 | `update_tf_tuning` [708](../GIMBAL/RtosTask/gimbal_control.cpp#L708) | — | W `tf_` |
 | `update_tf_control` [724](../GIMBAL/RtosTask/gimbal_control.cpp#L724) | `reset_control_outputs`、`update_tf_tuning`、`clamp_speed_radps`、`update_roll_control` | RW `base_`、`dual_`、`pitch_`、`roll_`、`tf_`、`yaw_` |
 | `update_tf_fsm` [847](../GIMBAL/RtosTask/gimbal_control.cpp#L847) | `reset_tf_ctrls`、`capture_normal_sync_refs`、`tf_axes_reached`、`tf_roll_reached`、`normal_roll_ref_reached`、`angle_error_rad`、`capture_tf_refs`、`capture_normal_recovery_refs`、`AlignPath::advance`、`AlignPath::done` | R `base_`、`pitch_`、`state_`、`yaw_`；RW `roll_`、`tf_` |
-| `publish_motion_gate` [1022](../GIMBAL/RtosTask/gimbal_control.cpp#L1022) | `normal_roll_ref_reached`、`tf_axes_reached`、`tf_roll_reached` | R `tf_`；RW `state_` |
+| `publish_motion_gate` [1066](../GIMBAL/RtosTask/gimbal_control.cpp#L1066) | 按变形状态生成并发布 `motion_gate` | R `tf_` |
 | `capture_tf_refs` [1065](../GIMBAL/RtosTask/gimbal_control.cpp#L1065) | — | R `base_`、`pitch_`、`yaw_`；RW `roll_`、`tf_` |
 | `capture_normal_sync_refs` [1082](../GIMBAL/RtosTask/gimbal_control.cpp#L1082) | — | R `base_`、`pitch_`、`roll_`、`yaw_`；W `tf_` |
 | `capture_normal_recovery_refs` [1092](../GIMBAL/RtosTask/gimbal_control.cpp#L1092) | — | R `base_`、`pitch_`、`roll_`、`yaw_`；RW `tf_` |
@@ -182,7 +182,7 @@ flowchart LR
 | `pitch_` | `begin_mode_switch_blend`、`update_tf_fsm`、`capture_tf_refs`、`capture_normal_sync_refs`、`capture_normal_recovery_refs`、`tf_axes_reached`、`publish_control`、`GetVofaData` | `update_control`、`reset_pids`、`reset_control_outputs`、`updateFeedback`、`configure_gimbal_ctrls`、`set_idle_ref`、`set_manual_ref`、`set_vis_ref`、`set_sentry_ref`、`update_mode_switch_blend`、`set_refs_from_imus`、`update_tf_control` |
 | `roll_` | `update_control`、`reset_pids`、`sentry_roll_angle_in_range`、`set_manual_ref`、`set_vis_ref`、`set_sentry_ref`、`capture_normal_sync_refs`、`capture_normal_recovery_refs`、`tf_roll_reached`、`normal_roll_ref_reached` | `set_roll_mode_ref`、`configure_roll_ctrl`、`update_roll_control`、`reset_roll_reference`、`reset_control_outputs`、`updateFeedback`、`set_idle_ref`、`set_refs_from_imus`、`update_tf_control`、`update_tf_fsm`、`capture_tf_refs`、`publish_control` |
 | `sentry_` | — | `reset_pids`、`update_mode_transition`、`set_sentry_ref`、`publish_stop` |
-| `state_` | `set_manual_ref`、`set_vis_ref`、`set_sentry_ref`、`update_tf_fsm`、`update_vis_yaw_alignment`、`publish_control`、`publish_vision_tracking_status`、`publish_stop`、`GetVofaData`、`mode` | `Update`、`update_mode_transition`、`Stop`、`updateFeedback`、`Init`、`sync_refs_from_imus`、`publish_motion_gate`、`publish_heading`、`publish_yaw_joint` |
+| `state_` | `set_manual_ref`、`set_vis_ref`、`set_sentry_ref`、`update_tf_fsm`、`update_vis_yaw_alignment`、`publish_control`、`publish_vision_tracking_status`、`publish_stop`、`GetVofaData`、`mode` | `Update`、`update_mode_transition`、`Stop`、`updateFeedback`、`Init`、`sync_refs_from_imus`、`publish_heading`、`publish_yaw_joint` |
 | `tf_` | `set_roll_mode_ref`、`update_roll_control`、`publish_motion_gate`、`tf_axes_reached`、`publish_control`、`publish_vision_tracking_status`、`GetVofaData` | `Update`、`Stop`、`Init`、`update_tf_tuning`、`update_tf_control`、`update_tf_fsm`、`capture_tf_refs`、`capture_normal_sync_refs`、`capture_normal_recovery_refs`、`reset_tf_ctrls` |
 | `tracking_` | `GetVofaData`、`GetTrackingVofaData` | `reset_pids`、`Update`、`configure_gimbal_ctrls`、`publish_vision_tracking_status` |
 | `vision_` | `publish_vision_tracking_status`、`GetVofaData` | `update_control`、`reset_control_outputs`、`Update`、`update_mode_transition`、`update_vis_mode_debounce`、`configure_gimbal_ctrls`、`set_vis_ref`、`update_vis_base_planner`、`record_vis_base_state_switch`、`reset_vis_base_planner`、`update_vis_yaw_alignment`、`begin_vis_init_lock_centering` |
