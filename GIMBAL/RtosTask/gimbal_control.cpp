@@ -1,4 +1,5 @@
 #include "RtosTask/gimbal_control.hpp"
+#include "RtosTask/gimbal_tuning.hpp"
 #include "communication/robot_data.hpp"
 #include <algorithm>
 #include <cmath>
@@ -13,34 +14,19 @@ using OnmiGimbalDetail::DT7_CH_RIGHT_X;
 using OnmiGimbalDetail::DT7_CH_RIGHT_Y;
 using OnmiGimbalDetail::DT7_CH_S1;
 using OnmiGimbalDetail::DT7_CH_S2;
+using OnmiGimbalDetail::valid_tuning_value;
 using OnmiGimbalDetail::shortest_setpoint_rad;
-
-struct GimbalTransformTuning
-{
-    decltype(cfg::gimbal.transform.base) base = cfg::gimbal.transform.base;
-    decltype(cfg::gimbal.transform.yaw) yaw = cfg::gimbal.transform.yaw;
-    decltype(cfg::gimbal.transform.pitch) pitch = cfg::gimbal.transform.pitch;
-    decltype(cfg::gimbal.roll.impedance) roll = cfg::gimbal.roll.impedance;
-
-    struct Reference
-    {
-        float base_rad{cfg::gimbal.transform.reference.base_rad};
-        float yaw_rad{cfg::gimbal.transform.reference.yaw_rad};
-        float pitch_rad{cfg::gimbal.transform.reference.pitch_rad};
-        float roll_rad{cfg::gimbal.roll.reference.transform_rad};
-    } reference{};
-};
 
 // Keil Watch 2 修改 RAM 中的参数，控制任务从 volatile 字段读取。
 volatile GimbalTransformTuning gimbal_tf_tuning{};
 
-namespace
-{
-float valid_tuning_value(float value, float fallback, float min_value, float max_value)
+float OnmiGimbalDetail::valid_tuning_value(float value, float fallback, float min_value, float max_value)
 {
     return value >= min_value && value <= max_value ? value : fallback;
 }
 
+namespace
+{
 float read_tf_target_rad(float value, float fallback)
 {
     return Sentry::Utils::normalize_angle_0_2pi(std::isfinite(value) ? value : fallback);
@@ -63,365 +49,6 @@ template <typename Config> void apply_tf_pid_config(ALG::Omni::TimePid &pid, con
                               config.integral_max});
 }
 } // namespace
-
-bool GimbalCtrl::update_control(OnmiGimbalMode mode, const Sentry::IMUData &main_imu,
-                                const Sentry::IMUData &base_imu,
-                                const Sentry::MotorFeedback &yaw_fb)
-{
-    // 更新双 yaw 速度，再按当前模式计算参考量和各轴输出。
-    if (mode == OnmiGimbalMode::ARMING)
-    {
-        reset_control_outputs();
-        return true;
-    }
-    if (!active_control_mode(mode))
-    {
-        reset_control_outputs();
-        return false;
-    }
-
-    const float main_imu_gyro_z_radps = Sentry::Utils::deg_to_rad(main_imu.gyro_dps[2]);
-    const float base_imu_gyro_radps =
-        Sentry::Utils::deg_to_rad(base_imu.gyro_dps[cfg::gimbal.input.base_imu_yaw_axis]);
-    if (!std::isfinite(yaw_.angle_rad) || !std::isfinite(base_.angle_rad) ||
-        !std::isfinite(pitch_.angle_rad) || !std::isfinite(main_imu_gyro_z_radps) ||
-        !std::isfinite(base_imu_gyro_radps))
-    {
-        reset_control_outputs();
-        return false;
-    }
-
-    yaw_.offset_rad = current_yaw_offset_rad();
-
-    base_.loop.speed_radps = base_.speed_lpf.update(base_imu_gyro_radps, DT_SEC);
-    dual_.state.raw_speed_radps = main_imu_gyro_z_radps - base_imu_gyro_radps;
-    const float q_dot_alpha = dual_.alpha_cache.get(cfg::gimbal.dual_yaw.filter.relative_speed_tau_sec, DT_SEC);
-    dual_.state.speed_radps +=
-        q_dot_alpha * (dual_.state.raw_speed_radps - dual_.state.speed_radps);
-
-    if (mode == OnmiGimbalMode::MANUAL)
-    {
-
-        const float q_deadband = std::fabs(cfg::gimbal.base.manual.q_deadband_rad);
-        const float q_effective = std::copysign(
-            std::fmax(std::fabs(yaw_.offset_rad) - q_deadband, 0.0f), yaw_.offset_rad);
-        manual_.q_rad = q_effective;
-        const float physical_speed_ref = clamp_speed_radps(
-            cfg::gimbal.base.manual.q_kp_radps_per_rad * q_effective, cfg::gimbal.base.manual.speed_limit_radps);
-        const float signed_speed_ref = physical_speed_ref;
-        manual_.raw_ref_radps = signed_speed_ref;
-
-        if (!manual_.ready)
-        {
-            manual_.planner.reset(base_.loop.speed_radps, 0.0f);
-            manual_.ready = true;
-        }
-        base_.loop.raw_ref_radps = signed_speed_ref;
-        base_.loop.ref_radps = manual_.planner.update(signed_speed_ref, DT_SEC);
-
-        base_.loop.torque_nm =
-            base_.speed_pid.update(base_.loop.ref_radps, base_.loop.speed_radps, DT_SEC);
-    }
-    else if (mode == OnmiGimbalMode::SENTRY && cfg::gimbal.sentry.enabled)
-    {
-
-        manual_.ready = false;
-        manual_.q_rad = 0.0f;
-        manual_.raw_ref_radps = 0.0f;
-        const float physical_speed_ref =
-            clamp_speed_radps(cfg::gimbal.sentry.base_cruise_speed_radps, cfg::gimbal.base.mit.speed_limit_radps);
-        base_.loop.raw_ref_radps = physical_speed_ref;
-        base_.loop.ref_radps = base_.loop.raw_ref_radps;
-        base_.loop.torque_nm =
-            base_.speed_pid.update(base_.loop.ref_radps, base_.loop.speed_radps, DT_SEC);
-    }
-    else if (mode == OnmiGimbalMode::VISION)
-    {
-
-        manual_.ready = false;
-        manual_.q_rad = 0.0f;
-        manual_.raw_ref_radps = 0.0f;
-        update_vis_base_planner(DT_SEC);
-        const auto hold_output = vision_.angle_hold.update(
-            base_.angle_rad, base_.loop.speed_radps,
-            base_.angle_rad + vision_.q.request_rad - cfg::gimbal.vision.q.center_rad, base_.loop.ref_radps,
-            vision_.q.center_weight, cfg::gimbal.vision.base.speed_limit_radps, DT_SEC);
-        base_.loop.ref_radps = hold_output.reference_speed_radps;
-        base_.loop.torque_nm =
-            base_.speed_pid.update(base_.loop.ref_radps, base_.loop.speed_radps, DT_SEC);
-    }
-    else
-    {
-
-        manual_.ready = false;
-        manual_.q_rad = 0.0f;
-        manual_.raw_ref_radps = 0.0f;
-        base_.loop.raw_ref_radps = 0.0f;
-        base_.loop.ref_radps = 0.0f;
-        base_.loop.torque_nm = 0.0f;
-        dual_.state.reaction_nm = 0.0f;
-    }
-
-    const bool sentry_yaw_encoder_fb = mode == OnmiGimbalMode::SENTRY;
-
-    ALG::Omni::TimePid &active_yaw_angle_pid =
-        sentry_yaw_encoder_fb ? yaw_.sentry_angle_pid : yaw_.angle_pid;
-    ALG::Omni::TimePid &active_yaw_speed_pid =
-        sentry_yaw_encoder_fb ? yaw_.sentry_speed_pid : yaw_.speed_pid;
-    if (sentry_yaw_encoder_fb &&
-        (!std::isfinite(yaw_.motor.angle_rad) || !std::isfinite(yaw_.motor.speed_radps)))
-    {
-        reset_control_outputs();
-        return false;
-    }
-    const float yaw_fb_rad = sentry_yaw_encoder_fb ? yaw_.motor.angle_rad : yaw_.angle_rad;
-    const float yaw_ref_rad = shortest_setpoint_rad(yaw_.ref_rad, yaw_fb_rad);
-    const float yaw_fb_rate_radps =
-        sentry_yaw_encoder_fb ? yaw_.motor.speed_radps : main_imu_gyro_z_radps;
-    if (mode == OnmiGimbalMode::VISION)
-    {
-
-        float omega_ref = vision_.ref.speed_radps;
-        float alpha_ref = vision_.ref.accel_radps2;
-
-        yaw_.loop.raw_ref_radps = omega_ref;
-        yaw_.loop.ref_radps = omega_ref;
-        yaw_.loop.speed_radps = main_imu_gyro_z_radps;
-        ALG::Omni::YawAutoLqrEsoController::Feedback feedback{};
-        feedback.theta_rad = yaw_fb_rad;
-        feedback.omega_rad_s = main_imu_gyro_z_radps;
-        feedback.tau_meas_nm = measured_yaw_torque_nm(yaw_fb);
-        feedback.fb_ok = true;
-
-        ALG::Omni::YawAutoLqrEsoController::Reference reference{};
-        reference.theta_rad = yaw_ref_rad;
-        reference.omega_rad_s = omega_ref;
-        reference.alpha_rad_s2 = alpha_ref;
-
-        const auto output = yaw_.auto_ctrl.update(feedback, reference, DT_SEC);
-        yaw_.loop.auto_torque_nm = output.tau_cmd_nm;
-        yaw_.loop.torque_nm =
-            clamp_by_abs_limit(yaw_.loop.auto_torque_nm, yaw_.torque_converter.torque_limit_Nm());
-
-        yaw_.loop.manual_torque_nm = 0.0f;
-        yaw_.loop.cmd_raw = yaw_.torque_converter.torque_to_command(yaw_.loop.torque_nm);
-    }
-    else
-    {
-        yaw_.auto_ctrl.reset(yaw_fb_rad, yaw_fb_rate_radps);
-        yaw_.loop.torque_nm = 0.0f;
-        yaw_.loop.auto_torque_nm = 0.0f;
-        const float yaw_angle_output_radps =
-            clamp_speed_radps(active_yaw_angle_pid.update(yaw_ref_rad, yaw_fb_rad, DT_SEC),
-                              cfg::gimbal.yaw.limits.speed_limit_radps);
-        yaw_.loop.raw_ref_radps = yaw_angle_output_radps;
-        if (!yaw_.loop.ref_ready)
-        {
-            yaw_.loop.ref_radps = 0.0f;
-            yaw_.loop.ref_ready = true;
-        }
-        yaw_.loop.ref_radps = slew_limit(yaw_.loop.ref_radps, yaw_.loop.raw_ref_radps,
-                                         cfg::gimbal.yaw.limits.ref_accel_limit_radps2 * DT_SEC);
-        yaw_.loop.speed_radps = yaw_fb_rate_radps;
-        yaw_.loop.manual_torque_nm =
-            active_yaw_speed_pid.update(yaw_.loop.ref_radps, yaw_.loop.speed_radps, DT_SEC);
-        yaw_.loop.torque_nm = yaw_.loop.manual_torque_nm;
-        yaw_.loop.cmd_raw = yaw_.torque_converter.torque_to_command(yaw_.loop.manual_torque_nm);
-    }
-
-    if (mode == OnmiGimbalMode::VISION || mode == OnmiGimbalMode::SENTRY || false)
-    {
-
-        dual_.state.reaction_nm = dual_.reaction_ff.update_from_yaw_torque_and_rel_speed(
-            yaw_.loop.torque_nm,
-
-            dual_.state.raw_speed_radps, DT_SEC);
-        base_.loop.torque_nm += dual_.state.reaction_nm;
-    }
-    else
-    {
-
-        dual_.state.reaction_nm = 0.0f;
-
-        dual_.reaction_ff.reset(0.0f);
-    }
-
-    if (mode == OnmiGimbalMode::VISION || mode == OnmiGimbalMode::SENTRY)
-    {
-
-        const float torque_before_dist = base_.loop.torque_nm;
-        base_.loop.dist_torque_nm = base_.disturbance.update(
-            base_.loop.speed_radps, torque_before_dist, -dual_.state.reaction_nm, DT_SEC);
-        base_.loop.torque_nm += base_.loop.dist_torque_nm;
-    }
-    else
-    {
-
-        base_.disturbance.reset(std::isfinite(base_.loop.speed_radps) ? base_.loop.speed_radps
-                                                                      : 0.0f);
-        base_.loop.dist_torque_nm = 0.0f;
-    }
-
-    const bool sentry_pitch_encoder_fb =
-        mode == OnmiGimbalMode::SENTRY && !cfg::gimbal.sentry.pitch.use_imu_fb;
-    ALG::Omni::TimePid &active_pitch_angle_pid =
-        sentry_pitch_encoder_fb ? pitch_.sentry_angle_pid : pitch_.angle_pid;
-    const float pitch_fb_rad = sentry_pitch_encoder_fb ? pitch_.motor.angle_rad : pitch_.angle_rad;
-    const float pitch_control_ref_rad = sentry_pitch_encoder_fb
-                                            ? shortest_setpoint_rad(pitch_.ref_rad, pitch_fb_rad)
-                                            : pitch_.ref_rad;
-    const float pitch_reference_speed_radps =
-        active_pitch_angle_pid.update(pitch_control_ref_rad, pitch_fb_rad, DT_SEC);
-    pitch_.loop.ref_radps =
-        clamp_speed_radps(pitch_reference_speed_radps, cfg::gimbal.pitch.mit.speed_limit_radps);
-    pitch_.loop.gravity_nm =
-        cfg::gimbal.pitch.gravity.k_nm == 0.0f
-            ? 0.0f
-            : cfg::gimbal.pitch.gravity.k_nm *
-                  pitch_.gravity_cosine.get(pitch_.angle_rad + cfg::gimbal.pitch.gravity.offset_rad);
-
-    update_roll_control();
-
-    base_.loop.torque_nm = clamp_by_abs_limit(base_.loop.torque_nm, cfg::gimbal.base.mit.torque_limit_nm);
-    return roll_.ctrl.output().valid && std::isfinite(base_.loop.raw_ref_radps) &&
-           std::isfinite(yaw_.loop.raw_ref_radps) && std::isfinite(pitch_.loop.ref_radps) &&
-           std::isfinite(roll_.ref_radps) && std::isfinite(dual_.state.reaction_nm) &&
-           std::isfinite(base_.loop.dist_torque_nm) && std::isfinite(yaw_.loop.torque_nm) &&
-           std::isfinite(yaw_.loop.auto_torque_nm) && std::isfinite(yaw_.loop.manual_torque_nm) &&
-           std::isfinite(base_.loop.torque_nm) && std::isfinite(pitch_.loop.gravity_nm) &&
-           std::isfinite(roll_.ctrl.output().gravity_torque_nm) &&
-           std::isfinite(roll_.ctrl.output().comp_torque_nm);
-}
-
-float GimbalCtrl::read_yaw_rad(const Sentry::IMUData &imu)
-{
-    return Sentry::Utils::normalize_angle(Sentry::Utils::deg_to_rad(imu.angle_deg[2]));
-}
-
-float GimbalCtrl::read_pitch_rad(const Sentry::IMUData &imu)
-{
-    return Sentry::Utils::deg_to_rad(imu.angle_deg[1]);
-}
-
-float GimbalCtrl::read_motor_rad(const Sentry::MotorFeedback &feedback)
-{
-
-    if (std::isfinite(feedback.output_angle_rad))
-    {
-        return Sentry::Utils::normalize_angle_0_2pi(feedback.output_angle_rad);
-    }
-    if (std::isfinite(feedback.rotor_angle_rad))
-    {
-        return Sentry::Utils::normalize_angle_0_2pi(feedback.rotor_angle_rad);
-    }
-    return 0.0f;
-}
-
-float GimbalCtrl::angle_error_rad(float ref_rad, float fb_rad)
-{
-    return Sentry::Utils::normalize_angle_error(ref_rad - fb_rad);
-}
-
-float GimbalCtrl::measured_yaw_torque_nm(const Sentry::MotorFeedback &yaw_fb) const
-{
-    if (std::isfinite(yaw_fb.motor_current_A))
-    {
-        return yaw_.torque_converter.current_to_torque_Nm(yaw_fb.motor_current_A);
-    }
-    if (std::isfinite(yaw_fb.out_torque_Nm))
-    {
-        return yaw_fb.out_torque_Nm;
-    }
-    return yaw_.torque_converter.command_to_torque_Nm(yaw_fb.torque_raw);
-}
-
-void GimbalCtrl::reset_pids(bool reset_roll)
-{
-    tracking_.gate.reset();
-    base_.speed_pid.reset();
-    sentry_.ready = false;
-    sentry_.since_ms = 0U;
-    manual_.planner.reset(0.0f, 0.0f);
-    manual_.ready = false;
-    reset_vis_base_planner();
-    dual_.reaction_ff.reset(0.0f);
-    base_.disturbance.reset(std::isfinite(base_.loop.speed_radps) ? base_.loop.speed_radps : 0.0f);
-    yaw_.angle_pid.reset();
-    yaw_.speed_pid.reset();
-    yaw_.sentry_angle_pid.reset();
-    yaw_.sentry_speed_pid.reset();
-    yaw_.auto_ctrl.reset();
-    pitch_.angle_pid.reset();
-    pitch_.sentry_angle_pid.reset();
-    reset_tf_ctrls();
-    if (reset_roll)
-        reset_roll_reference(roll_.motor.angle_rad);
-    reset_control_outputs();
-}
-
-void GimbalCtrl::set_roll_mode_ref(OnmiGimbalMode mode)
-{
-    roll_.ref_rad =
-        mode == OnmiGimbalMode::TRANSFORM ? tf_.roll_ref_rad : cfg::gimbal.roll.reference.normal_rad;
-}
-
-void GimbalCtrl::configure_roll_ctrl()
-{
-    roll_.ctrl.configure({cfg::gimbal.roll.impedance.stiffness_nm_per_rad, cfg::gimbal.roll.impedance.damping_nms_rad,
-                          cfg::gimbal.roll.impedance.transform_ratio, cfg::gimbal.roll.mit.speed_limit_radps,
-                          cfg::gimbal.roll.mit.torque_limit_nm, cfg::gimbal.roll.gravity.k_nm,
-                          cfg::gimbal.roll.gravity.offset_rad, cfg::gimbal.roll.mit.torque_offset_nm,
-                          cfg::gimbal.roll.trajectory.max_speed_radps, cfg::gimbal.roll.trajectory.max_accel_radps2,
-                          cfg::gimbal.roll.trajectory.max_jerk_radps3});
-}
-
-void GimbalCtrl::update_roll_control(bool update_reference, float hold_ref_rad)
-{
-    const bool normal_owner = tf_.fsm.state() == App::Onmi::TransformState::NORMAL;
-    const auto &defaults = cfg::gimbal.roll.impedance;
-    auto control_config = roll_.ctrl.config();
-    control_config.stiffness_nm_per_rad = normal_owner
-        ? defaults.stiffness_nm_per_rad
-        : valid_tuning_value(gimbal_tf_tuning.roll.stiffness_nm_per_rad, defaults.stiffness_nm_per_rad, 0.0f, 500.0f);
-    control_config.damping_nms_rad = normal_owner
-        ? defaults.damping_nms_rad
-        : valid_tuning_value(gimbal_tf_tuning.roll.damping_nms_rad, defaults.damping_nms_rad,
-                             std::numeric_limits<float>::min(), 5.0f);
-    control_config.tf_stiffness_ratio = normal_owner
-        ? defaults.transform_ratio
-        : valid_tuning_value(gimbal_tf_tuning.roll.transform_ratio, defaults.transform_ratio, 0.0f, 1.0f);
-    roll_.ctrl.configure(control_config);
-
-    const auto &result =
-        roll_.ctrl.update(update_reference ? roll_.ref_rad : hold_ref_rad, roll_.motor.angle_rad,
-                          roll_.motor.speed_radps, roll_.fb_ms, DT_SEC, normal_owner);
-    roll_.planned_rad = result.reference_angle_rad;
-    roll_.ref_radps = result.reference_speed_radps;
-}
-
-void GimbalCtrl::reset_roll_reference(float angle_rad)
-{
-    roll_.planned_rad =
-        std::isfinite(angle_rad) ? Sentry::Utils::normalize_angle_0_2pi(angle_rad) : 0.0f;
-    roll_.ctrl.reset(roll_.planned_rad);
-}
-
-void GimbalCtrl::reset_control_outputs()
-{
-    base_.loop = {};
-    yaw_.loop = {};
-    pitch_.loop = {};
-    roll_.ref_radps = 0.0f;
-    manual_.q_rad = 0.0f;
-    manual_.raw_ref_radps = 0.0f;
-    base_.speed_lpf.clear();
-    dual_.state = {};
-    dual_.reaction_ff.reset(0.0f);
-    vision_.ref = {};
-    manual_.planner.reset(0.0f, 0.0f);
-    manual_.ready = false;
-    reset_vis_base_planner();
-}
 
 void GimbalCtrl::Update()
 {
@@ -502,57 +129,12 @@ void GimbalCtrl::Update()
     const OnmiGimbalMode current_mode = state_.fsm.state();
     const bool pose_ready = system_safe_for_tf_output(in.remote, state_.motors_ready, state_.fb_stale);
 
-    if (current_mode != OnmiGimbalMode::VISION)
-    {
-        vision_.lock.loss_hold = false;
-        vision_.lock.loss_ms = 0U;
-        vision_.lock.active = false;
-        vision_.base.centering = false;
-    }
-    const auto normal_mode = [](OnmiGimbalMode mode)
-    {
-        return mode == OnmiGimbalMode::MANUAL || mode == OnmiGimbalMode::VISION ||
-               mode == OnmiGimbalMode::SENTRY;
-    };
-    const bool normal_to_normal_switch =
-        mode_switched && normal_mode(previous_mode) && normal_mode(current_mode);
-    if (mode_switched)
-    {
-
-        if (normal_mode(current_mode))
-        {
-            begin_mode_switch_blend(current_mode, in.nowMs);
-        }
-        else
-        {
-            blend_.active = false;
-        }
-        if (normal_to_normal_switch)
-        {
-
-            manual_.ready = false;
-            reset_vis_base_planner();
-            if (current_mode == OnmiGimbalMode::SENTRY)
-            {
-
-                sentry_.ready = false;
-                sentry_.since_ms = 0U;
-            }
-            state_.stopped = false;
-        }
-        else
-        {
-            const bool preserve_roll =
-                active_control_mode(previous_mode) && active_control_mode(current_mode);
-            reset_pids(!preserve_roll);
-            state_.stopped = true;
-        }
-    }
+    update_mode_transition(current_mode, previous_mode, mode_switched, in.nowMs);
 
     if (current_mode == OnmiGimbalMode::STOP || current_mode == OnmiGimbalMode::ARMING ||
         current_mode == OnmiGimbalMode::COUNT)
     {
-
+        reset_tf_base_lag(true);
         if (tf_.fsm.switching())
         {
             tf_.fsm.force_fault();
@@ -584,11 +166,10 @@ void GimbalCtrl::Update()
                       pose_ready);
     }
 
-    publish_motion_gate(pose_ready);
+    publish_motion_gate();
 
-    auto stop_after_gate_failure = [&]()
+    const auto stop_after_control_failure = [&]()
     {
-        publish_motion_gate(false);
         publish_stop();
         state_.stopped = true;
     };
@@ -631,7 +212,7 @@ void GimbalCtrl::Update()
                                                     state_.base_imu_online, state_.motors_ready,
                                                     state_.fb_stale)))
         {
-            stop_after_gate_failure();
+            stop_after_control_failure();
             return;
         }
         if (tf_.fsm.owns_control())
@@ -639,7 +220,7 @@ void GimbalCtrl::Update()
 
             if (!update_tf_control(in.smallFb, in.pitchFb))
             {
-                stop_after_gate_failure();
+                stop_after_control_failure();
                 return;
             }
         }
@@ -650,7 +231,7 @@ void GimbalCtrl::Update()
 
                 if (!sync_refs_from_imus(in.mainImu, in.bigImu))
                 {
-                    stop_after_gate_failure();
+                    stop_after_control_failure();
                     return;
                 }
                 tf_.external_pending = false;
@@ -660,7 +241,7 @@ void GimbalCtrl::Update()
 
             if (!set_ref(current_mode, in.remote, in.mainImu, in.bigImu, in.vision))
             {
-                stop_after_gate_failure();
+                stop_after_control_failure();
                 return;
             }
 
@@ -668,7 +249,7 @@ void GimbalCtrl::Update()
 
             if (!update_control(current_mode, in.mainImu, in.bigImu, in.smallFb))
             {
-                stop_after_gate_failure();
+                stop_after_control_failure();
                 return;
             }
         }
@@ -687,14 +268,63 @@ void GimbalCtrl::Update()
             tf_.fsm.faulted() || !tf_.fsm.owns_control() ||
             !update_tf_control(in.smallFb, in.pitchFb))
         {
-            publish_motion_gate(false);
-            publish_stop();
-            state_.stopped = true;
+            stop_after_control_failure();
             return;
         }
         publish_control(true);
         state_.stopped = false;
         return;
+    }
+}
+
+void GimbalCtrl::update_mode_transition(OnmiGimbalMode current_mode, OnmiGimbalMode previous_mode,
+                                        bool mode_switched, std::uint32_t now_ms)
+{
+    if (current_mode != OnmiGimbalMode::VISION)
+    {
+        vision_.lock.loss_hold = false;
+        vision_.lock.loss_ms = 0U;
+        vision_.lock.active = false;
+        vision_.base.centering = false;
+    }
+    const auto normal_mode = [](OnmiGimbalMode mode)
+    {
+        return mode == OnmiGimbalMode::MANUAL || mode == OnmiGimbalMode::VISION ||
+               mode == OnmiGimbalMode::SENTRY;
+    };
+    const bool normal_to_normal_switch =
+        mode_switched && normal_mode(previous_mode) && normal_mode(current_mode);
+    if (mode_switched)
+    {
+
+        if (normal_mode(current_mode))
+        {
+            begin_mode_switch_blend(current_mode, now_ms);
+        }
+        else
+        {
+            blend_.active = false;
+        }
+        if (normal_to_normal_switch)
+        {
+
+            manual_.ready = false;
+            reset_vis_base_planner();
+            if (current_mode == OnmiGimbalMode::SENTRY)
+            {
+
+                sentry_.ready = false;
+                sentry_.since_ms = 0U;
+            }
+            state_.stopped = false;
+        }
+        else
+        {
+            const bool preserve_roll =
+                active_control_mode(previous_mode) && active_control_mode(current_mode);
+            reset_pids(!preserve_roll);
+            state_.stopped = true;
+        }
     }
 }
 
@@ -1018,17 +648,6 @@ void GimbalCtrl::updateFeedback(const Inputs &in)
     }
 }
 
-void GimbalCtrl::update_motor_feedback(MotorState &motor,
-                                       const Sentry::MotorFeedback &feedback)
-{
-    motor.online = feedback.timestamp != 0U && feedback.is_online(SAFETY_MOTOR_FB_TIMEOUT_MS);
-    if (motor.online)
-        motor.angle_rad = read_motor_rad(feedback);
-    motor.speed_radps = std::isfinite(feedback.output_speed_radps)
-                            ? feedback.output_speed_radps
-                            : std::numeric_limits<float>::quiet_NaN();
-}
-
 GimbalCtrl::GimbalCtrl() {}
 
 bool GimbalCtrl::Init()
@@ -1036,6 +655,11 @@ bool GimbalCtrl::Init()
     static_assert(cfg::gimbal.input.base_imu_yaw_axis < 3U,
                   "OnmiGimbal::base_imu_yaw_axis 必须选择 angle_deg[0..2]");
 
+    reset_tf_base_lag(true);
+    // Watch 首次读取可能包含非法值，先建立有效的旧 PID 配置。
+    const auto &base = cfg::gimbal.transform.base.angle_pid;
+    tf_.base.angle_pid.set_config({base.kp, base.ki, base.kd, base.output_max,
+                                  base.output_min, base.integral_max});
     configure_gimbal_ctrls();
     reset_pids();
     tf_.fsm.reset();
@@ -1046,499 +670,6 @@ bool GimbalCtrl::Init()
     state_.request = App::Onmi::GimbalModeRequest{};
 
     state_.fsm.init(OnmiGimbalMode::STOP, Sentry::Time::now_ms());
-    return true;
-}
-
-void GimbalCtrl::configure_gimbal_ctrls()
-{
-    const auto &fire_gate = cfg::gimbal.vision.fire_gate;
-    tracking_.gate.configure({fire_gate.yaw_enter_rad, fire_gate.yaw_exit_rad,
-                              fire_gate.pitch_enter_rad, fire_gate.pitch_exit_rad,
-                              fire_gate.stable_hold_ms, fire_gate.status_timeout_ms});
-    vision_.angle_hold.configure({
-
-        cfg::gimbal.vision.base.hold.kp_radps_per_rad,
-
-        cfg::gimbal.vision.base.hold.speed_limit_radps,
-
-        cfg::gimbal.vision.base.hold.accel_limit_radps2,
-
-        cfg::gimbal.vision.base.hold.motion_trend_cutoff_hz,
-
-        cfg::gimbal.vision.base.hold.motion_speed_start_radps,
-
-        cfg::gimbal.vision.base.hold.motion_speed_full_radps,
-
-        cfg::gimbal.vision.base.hold.motion_rise_time_sec,
-
-        cfg::gimbal.vision.base.hold.motion_release_time_sec,
-
-        cfg::gimbal.vision.base.hold.anchor_follow_time_sec,
-
-        cfg::gimbal.vision.base.hold.center_filter_time_sec,
-
-        cfg::gimbal.vision.base.hold.ki_radps_per_rad_sec,
-
-        cfg::gimbal.vision.base.hold.integral_limit_radps,
-
-        cfg::gimbal.vision.base.hold.integral_release_time_sec,
-
-        cfg::gimbal.vision.base.hold.integral_speed_start_radps,
-
-        cfg::gimbal.vision.base.hold.integral_speed_full_radps,
-
-    });
-    yaw_.limit.set_limits(-SAFETY_YAW_MECH_LIMIT_RAD, SAFETY_YAW_MECH_LIMIT_RAD);
-    pitch_.limit.set_limits(SAFETY_PITCH_MIN_RAD, SAFETY_PITCH_MAX_RAD);
-    base_.speed_pid.set_config(ALG::Omni::TimePid::Config{
-        cfg::gimbal.base.speed_pid.kp, cfg::gimbal.base.speed_pid.ki, cfg::gimbal.base.speed_pid.kd,
-        cfg::gimbal.base.speed_pid.output_max, cfg::gimbal.base.speed_pid.output_min,
-        cfg::gimbal.base.speed_pid.integral_max});
-    yaw_.angle_pid.set_config(
-        ALG::Omni::TimePid::Config{cfg::gimbal.yaw.angle_pid.kp, cfg::gimbal.yaw.angle_pid.ki,
-                                   cfg::gimbal.yaw.angle_pid.kd, cfg::gimbal.yaw.angle_pid.output_max,
-                                   cfg::gimbal.yaw.angle_pid.output_min, cfg::gimbal.yaw.angle_pid.integral_max});
-    yaw_.angle_pid.set_integral_separation(cfg::gimbal.yaw.angle_pid.integral_separation_rad,
-                                           cfg::gimbal.yaw.angle_pid.integral_reset_rad);
-    yaw_.speed_pid.set_config(
-        ALG::Omni::TimePid::Config{cfg::gimbal.yaw.speed_pid.kp, cfg::gimbal.yaw.speed_pid.ki,
-                                   cfg::gimbal.yaw.speed_pid.kd, cfg::gimbal.yaw.motor.max_torque_nm(),
-                                   -cfg::gimbal.yaw.motor.max_torque_nm(), cfg::gimbal.yaw.speed_pid.integral_max});
-    yaw_.sentry_angle_pid.set_config(ALG::Omni::TimePid::Config{
-        cfg::gimbal.sentry.yaw.encoder_angle_pid.kp, cfg::gimbal.sentry.yaw.encoder_angle_pid.ki,
-        cfg::gimbal.sentry.yaw.encoder_angle_pid.kd, cfg::gimbal.sentry.yaw.encoder_angle_pid.output_max,
-        cfg::gimbal.sentry.yaw.encoder_angle_pid.output_min,
-        cfg::gimbal.sentry.yaw.encoder_angle_pid.integral_max});
-    yaw_.sentry_angle_pid.set_integral_separation(
-        cfg::gimbal.sentry.yaw.encoder_angle_pid.integral_separation_rad,
-        cfg::gimbal.sentry.yaw.encoder_angle_pid.integral_reset_rad);
-    yaw_.sentry_speed_pid.set_config(ALG::Omni::TimePid::Config{
-        cfg::gimbal.sentry.yaw.encoder_speed_pid.kp, cfg::gimbal.sentry.yaw.encoder_speed_pid.ki,
-        cfg::gimbal.sentry.yaw.encoder_speed_pid.kd, cfg::gimbal.sentry.yaw.encoder_speed_pid.output_max,
-        cfg::gimbal.sentry.yaw.encoder_speed_pid.output_min,
-        cfg::gimbal.sentry.yaw.encoder_speed_pid.integral_max});
-    pitch_.angle_pid.set_config(ALG::Omni::TimePid::Config{
-        cfg::gimbal.pitch.angle_pid.kp, cfg::gimbal.pitch.angle_pid.ki, cfg::gimbal.pitch.angle_pid.kd,
-        cfg::gimbal.pitch.angle_pid.output_max_radps, cfg::gimbal.pitch.angle_pid.output_min_radps,
-        cfg::gimbal.pitch.angle_pid.integral_max_rad_s});
-    pitch_.angle_pid.set_integral_separation(cfg::gimbal.pitch.angle_pid.integral_separation_rad,
-                                             cfg::gimbal.pitch.angle_pid.integral_reset_rad);
-    pitch_.sentry_angle_pid.set_config(ALG::Omni::TimePid::Config{
-        cfg::gimbal.sentry.pitch.encoder_angle_pid.kp, cfg::gimbal.sentry.pitch.encoder_angle_pid.ki,
-        cfg::gimbal.sentry.pitch.encoder_angle_pid.kd,
-        cfg::gimbal.sentry.pitch.encoder_angle_pid.output_max_radps,
-        cfg::gimbal.sentry.pitch.encoder_angle_pid.output_min_radps,
-        cfg::gimbal.sentry.pitch.encoder_angle_pid.integral_max_rad_s});
-    pitch_.sentry_angle_pid.set_integral_separation(
-        cfg::gimbal.sentry.pitch.encoder_angle_pid.integral_separation_rad,
-        cfg::gimbal.sentry.pitch.encoder_angle_pid.integral_reset_rad);
-    update_tf_tuning();
-    configure_roll_ctrl();
-    manual_.planner.configure(
-        {cfg::gimbal.base.manual.speed_limit_radps, cfg::gimbal.base.manual.accel_limit_radps2,
-         cfg::gimbal.base.manual.accel_limit_radps2, cfg::gimbal.base.manual.jerk_limit_radps3});
-    vision_.planner.configure({cfg::gimbal.vision.base.speed_limit_radps, cfg::gimbal.vision.base.accel_limit_radps2,
-                               cfg::gimbal.vision.base.accel_limit_radps2, cfg::gimbal.vision.base.jerk_limit_radps3});
-    base_.disturbance.configure({cfg::gimbal.base.observer.nominal_inertia_kgm2,
-                                 cfg::gimbal.base.observer.nominal_damping_nms_rad,
-                                 cfg::gimbal.base.observer.bandwidth_rad_s, cfg::gimbal.base.observer.comp_gain,
-                                 cfg::gimbal.base.observer.comp_limit_nm});
-    dual_.reaction_ff.configure(
-        {cfg::gimbal.yaw.motor.torque_constant_nm_per_a, cfg::gimbal.dual_yaw.reaction.comp_gain,
-         cfg::gimbal.dual_yaw.reaction.filter_cutoff_hz, cfg::gimbal.dual_yaw.reaction.torque_limit_nm,
-         cfg::gimbal.dual_yaw.reaction.torque_slew_rate_nmps, cfg::gimbal.dual_yaw.reaction.coupled_inertia_kgm2,
-         cfg::gimbal.dual_yaw.reaction.inertia_gain, cfg::gimbal.dual_yaw.reaction.rel_speed_filter_cutoff_hz,
-         cfg::gimbal.dual_yaw.reaction.rel_accel_filter_cutoff_hz});
-    yaw_.auto_ctrl.configure({cfg::gimbal.yaw.auto_control.j_kg_m2,
-                              cfg::gimbal.yaw.auto_control.b_nms_rad,
-                              cfg::gimbal.yaw.auto_control.k_theta,
-                              cfg::gimbal.yaw.auto_control.k_omega,
-                              cfg::gimbal.yaw.auto_control.k_i,
-                              cfg::gimbal.yaw.auto_control.theta_integral_limit_rad_s,
-                              cfg::gimbal.yaw.auto_control.ff_gain,
-                              cfg::gimbal.yaw.auto_control.tau_coulomb_nm,
-                              cfg::gimbal.yaw.auto_control.coulomb_smooth_rad_s,
-                              cfg::gimbal.yaw.auto_control.eso_bandwidth_rad_s,
-                              cfg::gimbal.yaw.auto_control.eso_comp_gain,
-                              cfg::gimbal.yaw.auto_control.eso_comp_limit_nm,
-                              cfg::gimbal.yaw.auto_control.eso_omega_gate_rad_s,
-                              cfg::gimbal.yaw.auto_control.eso_alpha_gate_rad_s2,
-                              cfg::gimbal.yaw.auto_control.tau_bias_ki,
-                              cfg::gimbal.yaw.auto_control.tau_bias_limit_nm,
-                              cfg::gimbal.yaw.auto_control.tau_meas_lpf_alpha,
-                              cfg::gimbal.yaw.auto_control.theta_deadband_rad,
-                              cfg::gimbal.yaw.motor.max_torque_nm(),
-                              -cfg::gimbal.yaw.motor.max_torque_nm(),
-                              cfg::gimbal.yaw.motor.max_torque_nm(),
-                              cfg::gimbal.yaw.auto_control.torque_slew_rate_nm_s,
-                              cfg::gimbal.yaw.auto_control.eso_enable,
-                              cfg::gimbal.yaw.auto_control.eso_comp_enable,
-                              cfg::gimbal.yaw.auto_control.torque_slew_enable,
-                              cfg::gimbal.yaw.auto_control.omega_deadband_rad_s,
-                              cfg::gimbal.yaw.auto_control.reference_speed_deadband_rad_s});
-    yaw_.torque_converter.configure({cfg::gimbal.yaw.motor.torque_constant_nm_per_a, cfg::gimbal.yaw.motor.current_max_a,
-                                     cfg::gimbal.yaw.motor.command_max_raw, cfg::gimbal.yaw.motor.command_limit_raw});
-}
-
-bool GimbalCtrl::set_ref(OnmiGimbalMode mode, const Sentry::RemoteData &remote,
-                         const Sentry::IMUData &main_imu, const Sentry::IMUData &base_imu,
-                         const App::Vision::VisionControlRequest &vision)
-{
-    switch (mode)
-    {
-    case OnmiGimbalMode::STOP:
-    case OnmiGimbalMode::COUNT:
-        return set_idle_ref();
-
-    case OnmiGimbalMode::ARMING:
-        return set_idle_ref();
-
-    case OnmiGimbalMode::MANUAL:
-        return set_manual_ref(remote, main_imu, base_imu);
-
-    case OnmiGimbalMode::VISION:
-        return set_vis_ref(main_imu, base_imu, vision);
-
-    case OnmiGimbalMode::SENTRY:
-        return set_sentry_ref(main_imu, base_imu);
-
-    case OnmiGimbalMode::TRANSFORM:
-        return false;
-    }
-    return false;
-}
-
-bool GimbalCtrl::set_idle_ref()
-{
-    yaw_.ref_rad = yaw_.angle_rad;
-    yaw_.aim_rad = yaw_.ref_rad;
-    yaw_.offset_rad = current_yaw_offset_rad();
-    yaw_.limit.reset(yaw_.offset_rad);
-    yaw_.ref_offset_rad = yaw_.limit.target();
-    pitch_.limit.reset(pitch_.angle_rad);
-    pitch_.ref_rad = pitch_.limit.target();
-    roll_.ref_rad = roll_.motor.angle_rad;
-    reset_control_outputs();
-    return true;
-}
-
-bool GimbalCtrl::set_manual_ref(const Sentry::RemoteData &remote, const Sentry::IMUData &main_imu,
-                                const Sentry::IMUData &base_imu)
-{
-    if (state_.stopped && !sync_refs_from_imus(main_imu, base_imu))
-    {
-        return false;
-    }
-
-    const float yaw_input = apply_deadband(remote_channel_normalized(remote, DT7_CH_RIGHT_X),
-                                           cfg::gimbal.input.analog_deadband);
-    const float pitch_input = apply_deadband(remote_channel_normalized(remote, DT7_CH_RIGHT_Y),
-                                             cfg::gimbal.input.analog_deadband);
-
-    const float yaw_delta_rad = cfg::gimbal.input.yaw_stick_sign * yaw_input * cfg::gimbal.yaw.limits.rate_radps * DT_SEC;
-
-    const float desired_yaw_ref_rad =
-        Sentry::Utils::normalize_angle_0_2pi(yaw_.aim_rad + yaw_delta_rad);
-    if (!set_yaw_ref_from_global(desired_yaw_ref_rad))
-    {
-        return false;
-    }
-
-    yaw_.aim_rad = yaw_.ref_rad;
-
-    const float pitch_delta_rad = pitch_input * cfg::gimbal.pitch.limits.rate_radps * DT_SEC;
-    pitch_.ref_rad = pitch_.limit.update(pitch_delta_rad);
-
-    set_roll_mode_ref(OnmiGimbalMode::MANUAL);
-
-    return std::isfinite(yaw_.ref_rad) && std::isfinite(pitch_.ref_rad) &&
-           std::isfinite(roll_.ref_rad);
-}
-
-bool GimbalCtrl::set_vis_ref(const Sentry::IMUData &main_imu, const Sentry::IMUData &base_imu,
-                             const App::Vision::VisionControlRequest &vision)
-{
-    if (state_.stopped && !sync_refs_from_imus(main_imu, base_imu))
-    {
-        return false;
-    }
-    set_roll_mode_ref(OnmiGimbalMode::VISION);
-
-    if (!vis_lock_active(vision))
-    {
-
-        const bool mode_glitch_hold = vision_.mode.active && vision_.mode.falling;
-        const float current_offset_rad = current_yaw_offset_rad();
-        const float desired_delta_rad = angle_error_rad(yaw_.aim_rad, yaw_.angle_rad);
-        const bool hold = (vision_.lock.loss_hold || mode_glitch_hold) &&
-                          std::isfinite(yaw_.aim_rad) && std::isfinite(pitch_.ref_rad) &&
-                          std::isfinite(current_offset_rad) && std::isfinite(desired_delta_rad) &&
-                          std::isfinite(roll_.ref_rad);
-        vision_.ref.speed_radps = 0.0f;
-        vision_.ref.accel_radps2 = 0.0f;
-        if (hold)
-        {
-            vision_.q.request_rad = wrap_angle_rad(current_offset_rad + desired_delta_rad);
-            vision_.q.predicted_rad = vision_.q.request_rad;
-        }
-        return hold;
-    }
-
-    const float incoming_ref_rad = Sentry::Utils::normalize_angle_0_2pi(vision.yaw_angle_rad);
-    if (!vision_.base.centering)
-    {
-        yaw_.aim_rad = incoming_ref_rad;
-        vision_.ref.speed_radps =
-            clamp_speed_radps(vision.yaw_speed_radps, cfg::gimbal.yaw.limits.speed_limit_radps);
-        vision_.ref.accel_radps2 =
-            clamp_by_abs_limit(vision.yaw_accel_radps2, cfg::gimbal.yaw.limits.ref_accel_limit_radps2);
-    }
-    else
-    {
-
-        yaw_.aim_rad = vision_.base.init_rad;
-        vision_.ref.speed_radps = 0.0f;
-        vision_.ref.accel_radps2 = 0.0f;
-    }
-    const float current_offset_rad = current_yaw_offset_rad();
-    const float desired_delta_rad = angle_error_rad(yaw_.aim_rad, yaw_.angle_rad);
-    if (!std::isfinite(current_offset_rad) || !std::isfinite(desired_delta_rad))
-    {
-        return false;
-    }
-
-    vision_.q.request_rad = wrap_angle_rad(current_offset_rad + desired_delta_rad);
-    vision_.q.predicted_rad =
-        vision_.q.request_rad + vision_.ref.speed_radps * cfg::gimbal.vision.q.predict_time_sec +
-        0.5f * vision_.ref.accel_radps2 * cfg::gimbal.vision.q.predict_time_sec * cfg::gimbal.vision.q.predict_time_sec;
-    const float pitch_ref_rad =
-        Sentry::Utils::clamp(vision.pitch_angle_rad, SAFETY_PITCH_MIN_RAD, SAFETY_PITCH_MAX_RAD);
-    pitch_.limit.reset(pitch_ref_rad);
-    pitch_.ref_rad = pitch_.limit.target();
-    if (!set_yaw_ref_from_global(yaw_.aim_rad) || !std::isfinite(pitch_.ref_rad) ||
-        !std::isfinite(roll_.ref_rad))
-    {
-        return false;
-    }
-
-    if (!vision_.lock.active)
-    {
-        vision_.lock.active = true;
-        begin_vis_init_lock_centering();
-    }
-    return true;
-}
-
-bool GimbalCtrl::set_sentry_ref(const Sentry::IMUData &main_imu, const Sentry::IMUData &base_imu)
-{
-
-    const bool need_init_sync = state_.stopped && !sentry_.ready;
-    if (need_init_sync && !sync_refs_from_imus(main_imu, base_imu))
-    {
-        return false;
-    }
-
-    if (!sentry_.ready)
-    {
-
-        sentry_.ready = true;
-        sentry_.since_ms = Sentry::Time::now_ms();
-    }
-
-    set_roll_mode_ref(OnmiGimbalMode::SENTRY);
-    if (!cfg::gimbal.sentry.enabled)
-    {
-
-        yaw_.ref_offset_rad = current_yaw_offset_rad();
-        yaw_.ref_rad = yaw_.motor.angle_rad;
-        yaw_.aim_rad = yaw_.ref_rad;
-        pitch_.ref_rad = cfg::gimbal.sentry.pitch.use_imu_fb ? pitch_.angle_rad : pitch_.motor.angle_rad;
-        return std::isfinite(yaw_.ref_offset_rad) && std::isfinite(pitch_.ref_rad) &&
-               std::isfinite(roll_.ref_rad);
-    }
-
-    const std::uint32_t now_ms = Sentry::Time::now_ms();
-    const float elapsed_sec = static_cast<float>(now_ms - sentry_.since_ms) * 0.001f;
-    const float yaw_phase =
-        Sentry::Utils::Constants::TWO_PI * cfg::gimbal.sentry.yaw.frequency_hz * elapsed_sec;
-    const float pitch_phase =
-        Sentry::Utils::Constants::TWO_PI * cfg::gimbal.sentry.pitch.frequency_hz * elapsed_sec;
-    const float sentry_yaw_offset_rad = Sentry::Utils::clamp(
-        cfg::gimbal.sentry.yaw.center_rad + cfg::gimbal.sentry.yaw.amplitude_rad * std::sin(yaw_phase),
-        cfg::gimbal.sentry.yaw.min_rad, cfg::gimbal.sentry.yaw.max_rad);
-    const float sentry_pitch_ref_rad = Sentry::Utils::clamp(
-        cfg::gimbal.sentry.pitch.center_rad + cfg::gimbal.sentry.pitch.amplitude_rad * std::sin(pitch_phase),
-        cfg::gimbal.sentry.pitch.min_rad, cfg::gimbal.sentry.pitch.max_rad);
-
-    pitch_.ref_rad = sentry_pitch_ref_rad;
-    return set_sentry_yaw_ref_from_offset(sentry_yaw_offset_rad) && std::isfinite(pitch_.ref_rad) &&
-           std::isfinite(roll_.ref_rad);
-}
-
-void GimbalCtrl::begin_mode_switch_blend(OnmiGimbalMode current_mode, std::uint32_t now_ms)
-{
-    if (cfg::gimbal.mode.blend_ms == 0U)
-    {
-        blend_.active = false;
-        return;
-    }
-
-    const bool sentry_yaw_fb = current_mode == OnmiGimbalMode::SENTRY;
-    const float measured_yaw_rad = sentry_yaw_fb ? yaw_.motor.angle_rad : yaw_.angle_rad;
-    const bool sentry_pitch_encoder_fb =
-        current_mode == OnmiGimbalMode::SENTRY && !cfg::gimbal.sentry.pitch.use_imu_fb;
-    const float measured_pitch_rad =
-        sentry_pitch_encoder_fb ? pitch_.motor.angle_rad : pitch_.angle_rad;
-
-    blend_.yaw_rad = measured_yaw_rad;
-    blend_.pitch_rad = measured_pitch_rad;
-    if (!std::isfinite(blend_.yaw_rad))
-    {
-        blend_.yaw_rad = 0.0f;
-    }
-    if (!std::isfinite(blend_.pitch_rad))
-    {
-        blend_.pitch_rad = 0.0f;
-    }
-    blend_.since_ms = now_ms;
-    blend_.active = true;
-}
-
-void GimbalCtrl::update_mode_switch_blend(std::uint32_t now_ms)
-{
-    if (!blend_.active)
-    {
-        return;
-    }
-
-    const std::uint32_t duration_ms = cfg::gimbal.mode.blend_ms;
-    const std::uint32_t elapsed_ms = now_ms - blend_.since_ms;
-    const float alpha =
-        duration_ms == 0U
-            ? 1.0f
-            : Sentry::Utils::clamp(static_cast<float>(elapsed_ms) / static_cast<float>(duration_ms),
-                                   0.0f, 1.0f);
-
-    if (std::isfinite(yaw_.ref_rad))
-    {
-        const float delta = angle_error_rad(yaw_.ref_rad, blend_.yaw_rad);
-        yaw_.ref_rad = Sentry::Utils::normalize_angle_0_2pi(blend_.yaw_rad + delta * alpha);
-    }
-    if (std::isfinite(pitch_.ref_rad))
-    {
-        pitch_.ref_rad = blend_.pitch_rad + (pitch_.ref_rad - blend_.pitch_rad) * alpha;
-    }
-
-    if (alpha >= 1.0f)
-    {
-        blend_.active = false;
-    }
-}
-
-float GimbalCtrl::current_yaw_offset_rad() const
-{
-    const float rel_rad = encoder_rel_yaw_rad();
-    return std::isfinite(rel_rad) ? rel_rad : 0.0f;
-}
-
-bool GimbalCtrl::set_sentry_yaw_ref_from_offset(float ref_offset_rad)
-{
-    const float current_offset_rad = current_yaw_offset_rad();
-    if (!std::isfinite(ref_offset_rad) || !std::isfinite(current_offset_rad))
-    {
-        return false;
-    }
-
-    yaw_.limit.reset(current_offset_rad);
-    yaw_.ref_offset_rad = yaw_.limit.update(ref_offset_rad - current_offset_rad);
-    yaw_.offset_rad = current_offset_rad;
-    yaw_.ref_rad =
-        Sentry::Utils::normalize_angle_0_2pi(cfg::gimbal.yaw.encoder.zero_rad + yaw_.ref_offset_rad);
-    yaw_.aim_rad = yaw_.ref_rad;
-    return std::isfinite(yaw_.ref_offset_rad) && std::isfinite(yaw_.ref_rad);
-}
-
-float GimbalCtrl::encoder_rel_yaw_rad() const
-{
-    if (!std::isfinite(yaw_.motor.angle_rad))
-    {
-        return std::numeric_limits<float>::quiet_NaN();
-    }
-
-    const float rel_rad = angle_error_rad(yaw_.motor.angle_rad, cfg::gimbal.yaw.encoder.zero_rad);
-    return wrap_angle_rad(rel_rad);
-}
-
-bool GimbalCtrl::set_yaw_ref_from_global(float desired_ref_rad)
-{
-    const float current_offset_rad = current_yaw_offset_rad();
-    if (!std::isfinite(desired_ref_rad) || !std::isfinite(yaw_.angle_rad) ||
-        !std::isfinite(base_.angle_rad) || !std::isfinite(current_offset_rad))
-    {
-        return false;
-    }
-
-    const float desired_delta_rad = angle_error_rad(desired_ref_rad, yaw_.angle_rad);
-    yaw_.limit.reset(current_offset_rad);
-    yaw_.ref_offset_rad = yaw_.limit.update(desired_delta_rad);
-    yaw_.ref_rad = Sentry::Utils::normalize_angle_0_2pi(yaw_.angle_rad +
-                                                        (yaw_.ref_offset_rad - current_offset_rad));
-    yaw_.offset_rad = current_offset_rad;
-    return std::isfinite(yaw_.ref_offset_rad) && std::isfinite(yaw_.ref_rad);
-}
-
-bool GimbalCtrl::set_yaw_ref_from_offset(float ref_offset_rad)
-{
-    const float current_offset_rad = current_yaw_offset_rad();
-    if (!std::isfinite(ref_offset_rad) || !std::isfinite(yaw_.angle_rad) ||
-        !std::isfinite(current_offset_rad))
-    {
-        return false;
-    }
-
-    yaw_.limit.reset(current_offset_rad);
-    yaw_.ref_offset_rad = yaw_.limit.update(ref_offset_rad - current_offset_rad);
-    yaw_.ref_rad = Sentry::Utils::normalize_angle_0_2pi(yaw_.angle_rad +
-                                                        (yaw_.ref_offset_rad - current_offset_rad));
-    yaw_.aim_rad = yaw_.ref_rad;
-    yaw_.offset_rad = current_offset_rad;
-    return std::isfinite(yaw_.ref_offset_rad) && std::isfinite(yaw_.ref_rad);
-}
-
-bool GimbalCtrl::set_refs_from_imus(const Sentry::IMUData &main_imu,
-                                    const Sentry::IMUData &base_imu)
-{
-    const float main_yaw_rad = read_yaw_rad(main_imu);
-    const float base_rad = Sentry::Utils::normalize_angle_0_2pi(
-        Sentry::Utils::deg_to_rad(base_imu.angle_deg[cfg::gimbal.input.base_imu_yaw_axis]));
-    const float pitch_rad = read_pitch_rad(main_imu);
-    const float roll_rad = roll_.motor.angle_rad;
-    if (!std::isfinite(main_yaw_rad) || !std::isfinite(base_rad) || !std::isfinite(pitch_rad) ||
-        !std::isfinite(roll_rad))
-    {
-        return false;
-    }
-
-    yaw_.ref_rad = Sentry::Utils::normalize_angle_0_2pi(main_yaw_rad);
-    yaw_.aim_rad = yaw_.ref_rad;
-    yaw_.offset_rad = current_yaw_offset_rad();
-    yaw_.limit.reset(yaw_.offset_rad);
-    yaw_.ref_offset_rad = yaw_.limit.target();
-    pitch_.limit.reset(pitch_rad);
-    pitch_.ref_rad = pitch_.limit.target();
-    roll_.ref_rad = roll_rad;
-    return true;
-}
-
-bool GimbalCtrl::sync_refs_from_imus(const Sentry::IMUData &main_imu,
-                                     const Sentry::IMUData &base_imu)
-{
-    if (!set_refs_from_imus(main_imu, base_imu))
-    {
-        return false;
-    }
-    reset_pids(false);
-    state_.stopped = false;
     return true;
 }
 
@@ -1576,12 +707,33 @@ void GimbalCtrl::TransformAxis::update_integral_separation(float enter_rad, floa
     integral_reset_rad = reset_rad;
 }
 
+bool GimbalCtrl::update_tf_base_lag_config()
+{
+    const auto &base = gimbal_tf_tuning.base;
+    const float kp = base.angle_pid.kp;
+    const float min_radps = base.angle_pid.output_min;
+    const float max_radps = base.angle_pid.output_max;
+    // J6006_2EC 在 DmMotor.hpp 中使用 ±30 rad/s，驱动未公开编码常量。
+    // 该边界只用于 Lag 的速度余量，旧 PID 的限幅路径保持原样。
+    constexpr float j6006_mit_speed_limit_radps = 30.0f;
+    const float limit_radps = std::min(std::fabs(cfg::gimbal.base.mit.speed_limit_radps),
+                                      j6006_mit_speed_limit_radps);
+    if (!std::isfinite(min_radps) || !std::isfinite(max_radps))
+        return false;
+
+    return tf_.base_lag.controller.set_config({
+        true, kp, base.lag.gain_ratio, base.lag.pole_hz, base.lag.lag_limit_radps,
+        std::max(min_radps, -limit_radps), std::min(max_radps, limit_radps)});
+}
+
 void GimbalCtrl::update_tf_tuning()
 {
     const auto &base = gimbal_tf_tuning.base;
     const auto &yaw = gimbal_tf_tuning.yaw;
     const auto &pitch = gimbal_tf_tuning.pitch;
     apply_tf_pid_config(tf_.base.angle_pid, base.angle_pid);
+    if (tf_.base_lag.selected)
+        update_tf_base_lag_config();
     apply_tf_pid_config(tf_.yaw.angle_pid, yaw.angle_pid);
     apply_tf_pid_config(tf_.yaw_speed_pid, yaw.speed_pid);
     apply_tf_pid_config(tf_.pitch.angle_pid, {pitch.angle_pid.kp, pitch.angle_pid.ki, pitch.angle_pid.kd,
@@ -1667,8 +819,24 @@ bool GimbalCtrl::update_tf_control(const Sentry::MotorFeedback &yaw_fb,
     update_tf_tuning();
     tf_.base_planned_rad = base_ref_rad;
     const float base_setpoint_rad = shortest_setpoint_rad(base_ref_rad, base_motor.angle_rad);
-    base_.loop.raw_ref_radps = tf_.base.angle_pid.update(base_setpoint_rad, base_motor.angle_rad, DT_SEC);
-    base_.loop.ref_radps = clamp_speed_radps(base_.loop.raw_ref_radps, cfg::gimbal.base.mit.speed_limit_radps);
+    float base_ref_radps;
+    if (tf_.base_lag.selected)
+    {
+        auto &lag = tf_.base_lag.controller;
+        const auto &output = lag.update(base_setpoint_rad - base_motor.angle_rad, DT_SEC);
+        if (!output.valid)
+            return false;
+        tf_.base_lag.applied_kp = lag.get_config().kp;
+        base_.loop.raw_ref_radps = output.raw_ref_radps;
+        base_ref_radps = output.ref_radps;
+    }
+    else
+    {
+        tf_.base_lag.applied_kp = tf_.base.angle_pid.get_config().kp;
+        base_.loop.raw_ref_radps = tf_.base.angle_pid.update(base_setpoint_rad, base_motor.angle_rad, DT_SEC);
+        base_ref_radps = base_.loop.raw_ref_radps;
+    }
+    base_.loop.ref_radps = clamp_speed_radps(base_ref_radps, cfg::gimbal.base.mit.speed_limit_radps);
     base_.loop.speed_radps = base_motor.speed_radps;
     base_.loop.torque_nm = 0.0f;
     base_.loop.dist_torque_nm = 0.0f;
@@ -1834,10 +1002,14 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
     switch (tf_.fsm.state())
     {
     case App::Onmi::TransformState::TO_TRANSFORM_ALIGN:
-
+        reset_tf_base_lag(true);
         if (!capture_tf_refs())
         {
             tf_.fsm.force_fault();
+        }
+        else if (gimbal_tf_tuning.base.lag.enable)
+        {
+            tf_.base_lag.selected = update_tf_base_lag_config();
         }
         reset_tf_ctrls();
         break;
@@ -1848,7 +1020,7 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
         break;
 
     case App::Onmi::TransformState::TO_NORMAL_SYNC:
-
+        reset_tf_base_lag(true);
         if (normal_recovery_requested)
         {
             if (!capture_normal_recovery_refs())
@@ -1877,6 +1049,7 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
         break;
 
     case App::Onmi::TransformState::NORMAL:
+        reset_tf_base_lag(true);
         tf_.sync_done = false;
         tf_.from_stop = false;
 
@@ -1890,18 +1063,19 @@ void GimbalCtrl::update_tf_fsm(bool tf_requested, bool normal_recovery_requested
     }
 }
 
-void GimbalCtrl::publish_motion_gate(bool pose_ready)
+void GimbalCtrl::publish_motion_gate()
 {
-
     App::Chassis::GimbalMotionGate gate{};
     switch (tf_.fsm.state())
     {
     case App::Onmi::TransformState::NORMAL:
         gate.state = App::Chassis::GimbalMotionGateState::NORMAL;
+        gate.pose_confirmed = 1U;
         break;
     case App::Onmi::TransformState::TRANSFORM:
         gate.state = App::Chassis::GimbalMotionGateState::TRANSFORM;
         gate.tf_complete = 1U;
+        gate.pose_confirmed = 1U;
         break;
     case App::Onmi::TransformState::FAULT:
         gate.state = App::Chassis::GimbalMotionGateState::FAULT;
@@ -1917,18 +1091,6 @@ void GimbalCtrl::publish_motion_gate(bool pose_ready)
         break;
     }
 
-    const bool arrived = gate.state == App::Chassis::GimbalMotionGateState::NORMAL
-                             ? normal_roll_ref_reached()
-                             : gate.state == App::Chassis::GimbalMotionGateState::TRANSFORM &&
-                                   tf_axes_reached() && tf_roll_reached(tf_.roll_ref_rad);
-    if (pose_ready && arrived)
-    {
-        if (state_.pose_stable_count < cfg::gimbal.transform.stable_cycles)
-            ++state_.pose_stable_count;
-    }
-    else
-        state_.pose_stable_count = 0U;
-    gate.pose_confirmed = state_.pose_stable_count >= cfg::gimbal.transform.stable_cycles ? 1U : 0U;
     gate.timestamp = Sentry::Time::now_ms();
     sentry_data.motion_gate.publish(gate);
 }
@@ -2005,185 +1167,20 @@ bool GimbalCtrl::normal_roll_ref_reached() const
            std::fabs(roll_.motor.speed_radps) <= cfg::gimbal.transform.arrival.speed_tolerance_radps;
 }
 
+void GimbalCtrl::reset_tf_base_lag(bool end_transform)
+{
+    tf_.base_lag.controller.reset();
+    tf_.base_lag.applied_kp = tf_.base_lag.applied_mit_kd = 0.0f;
+    if (end_transform)
+        tf_.base_lag.selected = false;
+}
+
 void GimbalCtrl::reset_tf_ctrls()
 {
     tf_.base.angle_pid.reset();
     tf_.yaw.angle_pid.reset();
     tf_.yaw_speed_pid.reset();
     tf_.pitch.angle_pid.reset();
-}
-
-namespace
-{
-
-constexpr std::uint32_t kVisionInitialAcquireMaxMs = 300U;
-
-}
-
-void GimbalCtrl::update_vis_base_planner(float dt_sec)
-{
-
-    if (!std::isfinite(dt_sec) || dt_sec <= 0.0f || !std::isfinite(base_.loop.speed_radps) ||
-        !std::isfinite(vision_.q.request_rad) || !std::isfinite(vision_.q.predicted_rad) ||
-        !std::isfinite(yaw_.aim_rad))
-    {
-        vision_.trend.accel_radps2 = 0.0f;
-        vision_.q.center_speed_radps = 0.0f;
-        base_.loop.raw_ref_radps = 0.0f;
-        base_.loop.ref_radps = 0.0f;
-        return;
-    }
-
-    const std::uint32_t dt_ms =
-        std::max<std::uint32_t>(1U, static_cast<std::uint32_t>(dt_sec * 1000.0f));
-    if (!vision_.base.ready)
-    {
-        vision_.planner.reset(base_.loop.speed_radps, 0.0f);
-        vision_.base.ready = true;
-        record_vis_base_state_switch(vision_.base.centering ? VisionBigYawState::ACQUIRE
-                                                            : VisionBigYawState::TRACK);
-        vision_.base.acquire_ms = 0U;
-        vision_.base.hold_ms = 0U;
-        if (!std::isfinite(vision_.trend.angle_rad))
-        {
-            vision_.trend.angle_rad = yaw_.aim_rad;
-        }
-    }
-
-    const float q_error = vision_.q.predicted_rad - cfg::gimbal.vision.q.center_rad;
-    vision_.q.error_rad = q_error;
-    const float q_abs = std::fabs(q_error);
-    const float q_start = std::fabs(cfg::gimbal.vision.q.soft_start_rad);
-    const float q_full = std::fmax(q_start + 1.0e-4f, std::fabs(cfg::gimbal.vision.q.soft_full_rad));
-    float q_weight = 0.0f;
-    if (q_abs >= q_full)
-    {
-        q_weight = 1.0f;
-    }
-    else if (q_abs > q_start)
-    {
-        const float x = (q_abs - q_start) / (q_full - q_start);
-        q_weight = x * x * (3.0f - 2.0f * x);
-    }
-    vision_.q.center_weight = q_weight;
-
-    const float normal_wn = std::fmax(cfg::gimbal.vision.base.trend.bandwidth_rad_s, 0.01f);
-    const float fast_wn = std::fmax(cfg::gimbal.vision.base.fast_trend.bandwidth_rad_s, normal_wn);
-    const float wn = normal_wn + (fast_wn - normal_wn) * q_weight;
-    const float zeta = std::fmax(cfg::gimbal.vision.base.trend.damping, 0.1f);
-    const float trend_error = angle_error_rad(yaw_.aim_rad, vision_.trend.angle_rad);
-
-    vision_.trend.accel_radps2 =
-        wn * wn * trend_error - 2.0f * zeta * wn * vision_.trend.speed_radps;
-    vision_.trend.accel_radps2 =
-        clamp_by_abs_limit(vision_.trend.accel_radps2, cfg::gimbal.vision.base.trend.accel_limit_radps2);
-    vision_.trend.speed_radps += vision_.trend.accel_radps2 * dt_sec;
-    vision_.trend.speed_radps =
-        clamp_speed_radps(vision_.trend.speed_radps, cfg::gimbal.vision.base.speed_limit_radps);
-    vision_.trend.angle_rad =
-        wrap_angle_rad(vision_.trend.angle_rad + vision_.trend.speed_radps * dt_sec);
-
-    vision_.q.center_speed_radps = cfg::gimbal.vision.q.centering_kp_radps_per_rad * q_error * q_weight;
-
-    const float trend_base_speed = vision_.trend.speed_radps;
-    vision_.trend.base_speed_radps = trend_base_speed;
-    const float unplanned_speed = clamp_speed_radps(trend_base_speed + vision_.q.center_speed_radps,
-                                                    cfg::gimbal.vision.base.speed_limit_radps);
-    vision_.base.raw_ref_radps = unplanned_speed;
-    base_.loop.raw_ref_radps = unplanned_speed;
-    base_.loop.ref_radps = vision_.planner.update(base_.loop.raw_ref_radps, dt_sec);
-
-    vision_.base.acquire_ms =
-        std::min<std::uint32_t>(0xFFFFFFFFU - dt_ms, vision_.base.acquire_ms) + dt_ms;
-
-    if (vision_.state != VisionBigYawState::ACQUIRE)
-    {
-        return;
-    }
-
-    const bool q_centered = std::fabs(q_error) <= std::fabs(cfg::gimbal.vision.acquire.q_tol_rad);
-    const bool base_slow =
-        std::fabs(base_.loop.speed_radps) <= std::fabs(cfg::gimbal.vision.acquire.base_speed_tol_radps);
-    const bool yaw_slow =
-        std::fabs(yaw_.loop.speed_radps) <= std::fabs(cfg::gimbal.vision.acquire.yaw_speed_tol_radps);
-    if (q_centered && base_slow && yaw_slow)
-    {
-        vision_.base.hold_ms =
-            std::min<std::uint32_t>(0xFFFFFFFFU - dt_ms, vision_.base.hold_ms) + dt_ms;
-        if (vision_.base.hold_ms >= cfg::gimbal.vision.acquire.acquire_hold_ms)
-        {
-            vision_.base.centering = false;
-            record_vis_base_state_switch(VisionBigYawState::TRACK);
-            vision_.base.acquire_ms = 0U;
-            vision_.base.hold_ms = 0U;
-        }
-    }
-    else
-    {
-        vision_.base.hold_ms = 0U;
-    }
-
-    if (vision_.base.acquire_ms >= kVisionInitialAcquireMaxMs)
-    {
-        vision_.base.centering = false;
-        record_vis_base_state_switch(VisionBigYawState::TRACK);
-        vision_.base.hold_ms = 0U;
-    }
-}
-
-void GimbalCtrl::record_vis_base_state_switch(VisionBigYawState next)
-{
-    if (vision_.state == next)
-    {
-        return;
-    }
-    vision_.state = next;
-}
-
-void GimbalCtrl::reset_vis_base_planner()
-{
-    vision_.planner.reset(0.0f, 0.0f);
-    vision_.angle_hold.clear();
-    vision_.state = VisionBigYawState::ACQUIRE;
-    vision_.base = {};
-    vision_.trend = {};
-    vision_.q = {};
-}
-
-void GimbalCtrl::update_vis_yaw_alignment()
-{
-    if (vision_.alignment.valid || !state_.main_imu_online || !state_.base_imu_online ||
-        !yaw_.motor.online || !std::isfinite(yaw_.angle_rad) || !std::isfinite(base_.angle_rad))
-    {
-        return;
-    }
-
-    const float q_rad = current_yaw_offset_rad();
-    if (!std::isfinite(q_rad))
-    {
-        return;
-    }
-
-    vision_.alignment.offset_rad = wrap_angle_rad(yaw_.angle_rad - base_.angle_rad - q_rad);
-    vision_.alignment.valid = std::isfinite(vision_.alignment.offset_rad);
-}
-
-void GimbalCtrl::begin_vis_init_lock_centering()
-{
-    if (!std::isfinite(yaw_.angle_rad) || !std::isfinite(yaw_.aim_rad))
-    {
-        vision_.base.centering = false;
-        return;
-    }
-
-    vision_.base.init_rad = yaw_.aim_rad;
-    vision_.base.centering = true;
-    record_vis_base_state_switch(VisionBigYawState::ACQUIRE);
-    vision_.base.hold_ms = 0U;
-    vision_.base.acquire_ms = 0U;
-    vision_.trend.angle_rad = vision_.base.init_rad;
-    vision_.trend.speed_radps = 0.0f;
-    vision_.trend.accel_radps2 = 0.0f;
 }
 
 void GimbalCtrl::publish_control(bool enable)
@@ -2197,6 +1194,7 @@ void GimbalCtrl::publish_control(bool enable)
         // 变形阶段的速度环在电机驱动内闭合。
         base_cmd.vel_radps = base_.loop.ref_radps;
         base_cmd.kd = valid_tuning_value(gimbal_tf_tuning.base.mit_kd, cfg::gimbal.transform.base.mit_kd, 0.0f, 5.0f);
+        tf_.base_lag.applied_mit_kd = base_cmd.kd;
     }
     else if (!tf_dm_control)
     {
@@ -2354,7 +1352,8 @@ void GimbalCtrl::publish_yaw_joint(const Sentry::MotorFeedback &base_fb)
 
 void GimbalCtrl::publish_stop()
 {
-
+    // 同一变形若暂停后重新就绪，保留锁存选择并从零补偿开始。
+    reset_tf_base_lag(!tf_.fsm.owns_control() || tf_.fsm.faulted());
     const bool preserve_sentry_phase =
         state_.fsm.state() == OnmiGimbalMode::SENTRY && sentry_.ready;
     const std::uint32_t saved_sentry_started_at_ms = sentry_.since_ms;

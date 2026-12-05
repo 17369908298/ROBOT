@@ -27,6 +27,32 @@ void vofa_sendN(const float *data, uint8_t count)
     HAL_UART_Transmit_DMA(&huart8, tx, uint16_t(count * 4 + 4));
 }
 
+namespace
+{
+void update_vofa(uint32_t now, uint32_t &vofa_tick)
+{
+    const uint32_t profile = vofa_profile;
+    uint32_t period_ms = 20U;
+    if (profile == 0U || profile == 4U)
+        period_ms = 5U;
+    else if (profile == 2U)
+        period_ms = 10U;
+    if (!vofa_enable || now - vofa_tick < period_ms)
+        return;
+
+    float values[29]{};
+    unsigned n;
+    if (profile == 4U)
+        n = gimbal.GetTrackingVofaData(values);
+    else
+        n = profile < 2U ? shooter.GetVofaData(values, profile == 1U)
+                         : gimbal.GetVofaData(values, profile == 3U);
+    vofa_sendN(values, uint8_t(n));
+    // 到期即计入本轮，即使帧未提交或 DMA 返回失败。
+    vofa_tick = now;
+}
+} // namespace
+
 extern "C" void control_task(void *)
 {
     // 控制器初始化与主循环同属本任务；CAN 发送任务只消费已发布的命令。
@@ -39,24 +65,7 @@ extern "C" void control_task(void *)
         const uint32_t now = HAL_GetTick();
         gimbal.Update();
         shooter.Update();
-        const uint32_t profile = vofa_profile;
-        uint32_t vofa_period_ms = 20U;
-        if (profile == 0U || profile == 4U)
-            vofa_period_ms = 5U;
-        else if (profile == 2U)
-            vofa_period_ms = 10U;
-        if (vofa_enable && now - vofa_tick >= vofa_period_ms)
-        {
-            float values[29]{};
-            unsigned n;
-            if (profile == 4U)
-                n = gimbal.GetTrackingVofaData(values);
-            else
-                n = profile < 2U ? shooter.GetVofaData(values, profile == 1U)
-                                 : gimbal.GetVofaData(values, profile == 3U);
-            vofa_sendN(values, uint8_t(n));
-            vofa_tick = now;
-        }
+        update_vofa(now, vofa_tick);
         vTaskDelayUntil(&tick, pdMS_TO_TICKS(1));
     }
 }

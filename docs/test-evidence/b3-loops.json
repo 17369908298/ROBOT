@@ -1,0 +1,986 @@
+{
+  "batch": "B3",
+  "date_local": "2026-12-04 Asia/Shanghai",
+  "baseline_commit": "f2214188b9371909531f65dd2fcfe57f27c19da5",
+  "branch": "codex/sentry-b7-control-status",
+  "tools": {
+    "msvc": "19.44.35217.0 x64",
+    "powershell": "7.6.9",
+    "uvision": "5.39.0.0",
+    "armclang": "6.21 (5ec1fd00)",
+    "fromelf": "6.21 (5ec1f200)"
+  },
+  "commands": {
+    "host": "pwsh -NoProfile -File ./tools/check_controller.ps1 -Controller gimbal -OutputDirectory HOST_OUTPUT",
+    "keil": "UV4.exe -r Hero_gimbal.uvprojx -t Hero_gimbal -j0 -o LOG",
+    "arm_layout": "fromelf.exe --fieldoffsets --output LAYOUT_FILE Hero_gimbal.axf",
+    "arm_disassembly": "fromelf.exe --text -c --output ASM_FILE Hero_gimbal.axf"
+  },
+  "snapshots": {
+    "baseline": {
+      "archive_inputs_checked": 1962,
+      "rte_before_sha256": "c73b602ac4f95bd4de0e0c2272c218eea8baddec34c08f11f4c9301ce7093054",
+      "rte_after_sha256": "5084fbb0ba01d3c7b1fc3f2150d9f99803e330c4a0d5eaf0738b0ee2c7fb5eb1",
+      "rte_crlf_before": 21
+    },
+    "candidate": {
+      "archive_inputs_checked": 1962,
+      "rte_before_sha256": "c73b602ac4f95bd4de0e0c2272c218eea8baddec34c08f11f4c9301ce7093054",
+      "rte_after_sha256": "5084fbb0ba01d3c7b1fc3f2150d9f99803e330c4a0d5eaf0738b0ee2c7fb5eb1",
+      "rte_crlf_before": 21
+    }
+  },
+  "source_archive_sha256": "6dabb50982297877c2fada00a6597a74dec928bfa3b514fdacc249b83e82bf77",
+  "files": {
+    "GIMBAL/RtosTask/gimbal_control.cpp": {
+      "baseline": {
+        "lines": 1917,
+        "sha256": "354dc3df24b954bb43674df06409cee43ca0096dadd3e1d75b38018d2ddc30c4",
+        "lf_sha256": "ed4532b612b20d8d46e6d0949f81186295693bd21432bf5ae754432a71d7f195"
+      },
+      "candidate": {
+        "lines": 1402,
+        "sha256": "ce928965520142a919855cff0fb528feb4b1d512e951b85ee1f51b3d98dcef63",
+        "lf_sha256": "8b901cfdacc2f1484e48c5f6aa9b4ff9d88092ea8f03ede876ff88f1feeaf8da"
+      }
+    },
+    "GIMBAL/RtosTask/gimbal_loops.cpp": {
+      "baseline": null,
+      "candidate": {
+        "lines": 510,
+        "sha256": "dab23a8f15b5173943db9fa67ee55d0b84021368e47404775b0411c666d28ac5",
+        "lf_sha256": "dab23a8f15b5173943db9fa67ee55d0b84021368e47404775b0411c666d28ac5"
+      }
+    },
+    "GIMBAL/RtosTask/gimbal_tuning.hpp": {
+      "baseline": null,
+      "candidate": {
+        "lines": 28,
+        "sha256": "5a6842bace6946bad0cd2567b285f039a88170be85c95c887eb20d14956f7e38",
+        "lf_sha256": "5a6842bace6946bad0cd2567b285f039a88170be85c95c887eb20d14956f7e38"
+      }
+    },
+    "GIMBAL/MDK-ARM/Hero_gimbal.uvprojx": {
+      "baseline": {
+        "lines": 899,
+        "sha256": "6bfb939a1eefad13451c442678190d5a3165ff4fde4266756194aa8b4f4cd276",
+        "lf_sha256": "adb7234af925ecb8fbae34e4222c3b5a1059ce2445888069a7c796cb0a085b3d"
+      },
+      "candidate": {
+        "lines": 904,
+        "sha256": "7561e98dc75e1efc5016484944ebccc7ef1ce8e9698f51e3551b49d991bdb4fa",
+        "lf_sha256": "7c8b4889de668cd9a56079c4d2012d58219438f943954dc48b4ab248507733a7"
+      }
+    },
+    "tools/check_controller.ps1": {
+      "baseline": {
+        "lines": 67,
+        "sha256": "090b0fc1cc74857954dbe504718e35a1ac0556ac58efd7791ae67a3436835a5f",
+        "lf_sha256": "1f95fdab00156c222a6a2c65ffe7fc09579a363ac116d1df0c546ff74bd1028f"
+      },
+      "candidate": {
+        "lines": 68,
+        "sha256": "9a7b0eb377bcd0e0730a36b9dd1de60c9b5a36b114267fb7b25319d50ea8a84b",
+        "lf_sha256": "51d33c3814699e7daf34fe008ff22ca5bbf412361edf861e806b3163625210d1"
+      }
+    },
+    "GIMBAL/RtosTask/gimbal_reference.cpp": {
+      "baseline": {
+        "lines": 544,
+        "sha256": "14d5f1a9eccc9cb7901353517c4084c700fd09901e8594e5e9c01d1123d86266",
+        "lf_sha256": "46a423cc7d13b20271a2bcf2f2f52efe86468eba00e99c7a209a03449894658e"
+      },
+      "candidate": {
+        "lines": 544,
+        "sha256": "14d5f1a9eccc9cb7901353517c4084c700fd09901e8594e5e9c01d1123d86266",
+        "lf_sha256": "46a423cc7d13b20271a2bcf2f2f52efe86468eba00e99c7a209a03449894658e"
+      }
+    },
+    "GIMBAL/RtosTask/gimbal_control.hpp": {
+      "baseline": {
+        "lines": 413,
+        "sha256": "978d39134170263d70c8f14fc99c51a244b9870751c7e6e96748047aecd0a80a",
+        "lf_sha256": "81d31b2a961f7dcfa725c4cab6e205ac1ee78c774ef78ea3f0bc1c1d03c0438f"
+      },
+      "candidate": {
+        "lines": 413,
+        "sha256": "978d39134170263d70c8f14fc99c51a244b9870751c7e6e96748047aecd0a80a",
+        "lf_sha256": "81d31b2a961f7dcfa725c4cab6e205ac1ee78c774ef78ea3f0bc1c1d03c0438f"
+      }
+    },
+    "GIMBAL/RtosTask/control_task.cpp": {
+      "baseline": {
+        "lines": 71,
+        "sha256": "4b0132bd73da408363986cce3638d85433bbf5ffde98d1956153bb7a23e31b78",
+        "lf_sha256": "123a76a1745b08adf4417636cc7b4f4ceee89def73ea8df538dbc723ac81d7f1"
+      },
+      "candidate": {
+        "lines": 71,
+        "sha256": "4b0132bd73da408363986cce3638d85433bbf5ffde98d1956153bb7a23e31b78",
+        "lf_sha256": "123a76a1745b08adf4417636cc7b4f4ceee89def73ea8df538dbc723ac81d7f1"
+      }
+    },
+    "GIMBAL/RtosTask/gimbal_config.hpp": {
+      "baseline": {
+        "lines": 563,
+        "sha256": "97fc6fca9385125831f1394dde3c0038ebaa01f67be8bf4e3ecb4d4dc9eb002e",
+        "lf_sha256": "48d6150b0a1935f60af9267b5103b0f10d6a334f6d4b6d776c540786b989b046"
+      },
+      "candidate": {
+        "lines": 563,
+        "sha256": "97fc6fca9385125831f1394dde3c0038ebaa01f67be8bf4e3ecb4d4dc9eb002e",
+        "lf_sha256": "48d6150b0a1935f60af9267b5103b0f10d6a334f6d4b6d776c540786b989b046"
+      }
+    },
+    "GIMBAL/RtosTask/shooter_control.cpp": {
+      "baseline": {
+        "lines": 860,
+        "sha256": "0d0c2cb761b365b6ce7091e0954d3bc1b4d92b0dca97a1bed9e304fc37a2d15d",
+        "lf_sha256": "d3775760b2c673e8ff29b1961964e519905ef74d66cf93604ab2c6cb5411045f"
+      },
+      "candidate": {
+        "lines": 860,
+        "sha256": "0d0c2cb761b365b6ce7091e0954d3bc1b4d92b0dca97a1bed9e304fc37a2d15d",
+        "lf_sha256": "d3775760b2c673e8ff29b1961964e519905ef74d66cf93604ab2c6cb5411045f"
+      }
+    },
+    "GIMBAL/communication/control_status.hpp": {
+      "baseline": {
+        "lines": 43,
+        "sha256": "e3a3bf9b21ef079a608d936ada256c6b9f61a54671810413eabd731338833615",
+        "lf_sha256": "83305bdb03ee1fc483873d7d2fa6bcd27970f13cc630a12e7d51dfe77f51ca9b"
+      },
+      "candidate": {
+        "lines": 43,
+        "sha256": "e3a3bf9b21ef079a608d936ada256c6b9f61a54671810413eabd731338833615",
+        "lf_sha256": "83305bdb03ee1fc483873d7d2fa6bcd27970f13cc630a12e7d51dfe77f51ca9b"
+      }
+    },
+    "tests/controllers/gimbal_control_test.cpp": {
+      "baseline": {
+        "lines": 155,
+        "sha256": "d504abd44f01d5e5998a52a28067a8ae527424be6b6b785d18c0d47c57346a99",
+        "lf_sha256": "92e67c12d48d2c4a1985c929641177ac8e766df4c440814735d32d8d5cda1ecc"
+      },
+      "candidate": {
+        "lines": 155,
+        "sha256": "d504abd44f01d5e5998a52a28067a8ae527424be6b6b785d18c0d47c57346a99",
+        "lf_sha256": "92e67c12d48d2c4a1985c929641177ac8e766df4c440814735d32d8d5cda1ecc"
+      }
+    }
+  },
+  "method_comparison": {
+    "definitions": 76,
+    "all_signatures_and_bodies_text_equal": true,
+    "method_lf_sha256": {
+      "update_control": "922af149c0733c15f2e8b16a877c870c68e7452e80be1c8777e2748f850fd473",
+      "read_yaw_rad": "29be10d0e3ba0926557c5483d03a7e1d0e0b7db6bd0dc49d5fe2ef7e47690d4b",
+      "read_pitch_rad": "67c6387236c8f5bb8a66bec34b73d9f2b6b1660e3b4554768c991b7dd551a018",
+      "read_motor_rad": "a84583163e442e3c81271e3dc677c863391bfdcad944c22a74c6b6cd8e4014e2",
+      "angle_error_rad": "5be5e42d13288e423614e2aa68c453476cc0e0fe0ddb21321ffeae8fa093a855",
+      "measured_yaw_torque_nm": "6e6c645d401b00135e9b8e2c6c98aef64fde067df84f3af3939a01dbb6a57f47",
+      "reset_pids": "42746b1379d63b8cae6e8bb1822c5ad88d4e1b638a879f16b877a6a2071b1d95",
+      "set_roll_mode_ref": "e595c5352d5a0b2c06d52cbc0a580f032c25f72171650f64a8315a6f04817850",
+      "configure_roll_ctrl": "f3bb3837fca997ad8ae7b56c4931b60d49b27d74ae73c9ac21e2e2c670585bc4",
+      "update_roll_control": "7df8e6365496cf5ac923da146c635f5f02a1c67a6c017b2df6b0bc310d3ab586",
+      "reset_roll_reference": "dc378c98725d5f35b370845e2ace31bca38151eec0b92e5abf7fe164c855a0ef",
+      "reset_control_outputs": "7450347edc458d6a765a6ebec2b6a4d2c90f96f703fe8efde0ae916df1640bf7",
+      "Update": "0d61f2742836cefb39e8a0ca98c38e58586f62969e340b450602c16ca2ab4ca0",
+      "update_mode_transition": "5a5ecda1735d06dc9aef4b799b0bea2a4b6ac8cd699c2a48863cc8119fae9fdb",
+      "Stop": "53197da9e21b24576922c8b91dc199d21299053939eb0799d1451b0464cb6a64",
+      "remote_channel_normalized": "38134892df790c3538861d9813845ff199fe7d4896dad3a0dfaae70248533fc7",
+      "dt7_switch": "1c40800e42208adfd33ae842682fe2d3f8a9b89a638281288b1ba50a476a955c",
+      "remote_connected": "c7a3625a63510965c01969a8c51864192ae764ec0d59a07c83816cbb2d8de5c6",
+      "remote_allows_enable": "a15e16f8ad4f783b8eb99ad4567daaf5c5c07ad877b69f2519a6518c3c25ab68",
+      "switch_selected": "b1e1c1fc93bd01a6cbd706165aa9209a62499984da527d13c62dbecaa4d6fe30",
+      "active_control_mode": "47ba98f774c77ba3c85921eac0d75a8ae38e087e64d84e003f975a7689756e1f",
+      "vis_lock_active": "b1a4b74ef72332691ce81eed5e17d2fc2f7aec4b30b2a0dce6d7c6db76f03097",
+      "update_vis_mode_debounce": "b424b56c9ae080bbdbdce40d030889cc4826155acc486833940f6ca7ad450499",
+      "sentry_roll_angle_in_range": "caa251818a5f744cc778cc5c1cca64d8e981343ac7e01ad0eb2d0ffca3e8dda4",
+      "select_mode": "f2464357c11f86b4d70ef85a4b93b521b8888b12d12d64112aae7e20b8d6158c",
+      "system_safe_for_external_output": "4af370675e8be287de4f866c3fb1da10778dbae42d05e1b7f585dad83452679b",
+      "system_safe_for_tf_output": "8e385b3d5dd88baa09f420bf3a355f31ed20dd9b0fbe525837feb59006311aef",
+      "apply_deadband": "2e2c0e440a329fa533d74e3c51e9579203c9ac21d5655815e169da644af85bab",
+      "clamp_speed_radps": "0ef1b5111108e974e875b276ddd7d60adcfb2aecc5bd9f84dfdb322e4f8a655f",
+      "slew_limit": "4e0f1264d44502d95635a7be44cfede1193ff8cb550fc38a934c35d3021211a6",
+      "wrap_angle_rad": "1d070bc00e082ebea7af6f1dcf97f1ee8ee9d77ce0e4571c37ee7a703b8633be",
+      "readInputs": "7dd6964098c59cd2e74f4e0db27884f4baeda1da2ae5c6a84f3019b0faf3e8ff",
+      "updateFeedback": "f858d799e37175bf98abbccb6631e54e8be12ca9c70a142507f73cda7738cd97",
+      "update_motor_feedback": "35b4716e1a122307860819a4a282b12debd0abaf7920e87bad25f3d74402155c",
+      "GimbalCtrl": "3a2a2e57f66f0c1270dd23e99ffbc239023ef839a55d5176648be86f91ed4d4c",
+      "Init": "6ad8f0434916f037a4c07cdd2d0ed80631aa81ecce523b72cc2fb8c887b68169",
+      "configure_gimbal_ctrls": "79665379b53acbf000d30710b9177526e44f03fefd34ebd14ae3749d0cb54cc1",
+      "AlignPath::advance": "e743af3f6eef6cd6cbb5d335bfcb3ff0dcbbdd5228a015578ef12a82ec2116a2",
+      "TransformAxis::update_integral_separation": "b2339500afff7435247d102f3a2e81cc1002c266d519e3a2c00d16aecd3eb8fe",
+      "update_tf_tuning": "27f7c5d5e6ae1ac278f1b073a23dd9775b0f85062517b834d7893806d4b4daf5",
+      "update_tf_control": "50fbe9f201b3cd17fbca403f983b630b09cb5aaddc47e26678cf58bbc2aee2e9",
+      "update_tf_fsm": "66ffe1a775d604025c447de1b947ab4b14d3a1111b67835e78072b480146c60e",
+      "publish_motion_gate": "17363144b16acb5ac99e2ab71feb98ef9d7740ac3c9c290de0c26e1c421b7ff1",
+      "capture_tf_refs": "9719792783045389366ce9eaf6718c885cb7b14cd66ffb101157e39b69c3af5e",
+      "capture_normal_sync_refs": "25217b71002043ac425c1a58041efffd7f130d080b3f58637397fa70c508abe5",
+      "capture_normal_recovery_refs": "7b7974e08694ab7356d993bbefd8a34a4ed3dba2def0f040499f4472bfdb8c45",
+      "tf_axes_reached": "55d7e00b2c5eb6e41ea6bf530444f7310a7052ddb57faa528e5cb4025770e179",
+      "tf_roll_reached": "dfb923865b775ea6553e08396c087059b311d764d99cbc6b9bb336f897ef4f19",
+      "normal_roll_ref_reached": "4ffe0bf61747e1aa178c49e0d8dd650a617f1725e2660ffc4eeb42d01a6ab49c",
+      "reset_tf_ctrls": "a80d3f63f9a32c0a0d49476fa6cfeafa90bd24a219a0adc40661641035b1cc5c",
+      "publish_control": "715f82a4555e3bb4e2c7ed0a223bb1ca4bde07d13529a440fde08ece0460018e",
+      "publish_vision_tracking_status": "7d20e62a00d753b7d81891ffac32d081ff8e32deaaa963bdac2f60687ae0660b",
+      "publish_heading": "ba3380d3e8475a62527f83b738596b1bdce3c279499409ae4f1a0586a5998483",
+      "publish_yaw_joint": "66ea343d3be1b8dfa03674991a3a7ae1a9e72da019799bb7087358290d6b42ba",
+      "publish_stop": "3386c35be14fbe6727394160d6ebf0e4058e0b1ac373c65e4fd31e9234a9d533",
+      "GetVofaData": "4aff7652d6a44fdcdb5b0dfb7733af009e8ec29fd4ef9c95f3aaa434622b2b5f",
+      "GetTrackingVofaData": "38724c374ec36ba524e19ed26e2f036bfa0117bf053dadb8952a7273dbc10e9d",
+      "set_ref": "1112bd8cbdb86d8aed936dd47392da8971451c3208f67e0f0289bc4299ca95f4",
+      "set_idle_ref": "9d0d1ad0c270009aa3c99fd2373ae8cffebd64efa6d111e00842100b17ec84a1",
+      "set_manual_ref": "28a9811b012c4faf70dd920c0903c851d48a44e5f18ee17fd29859e94ae46ef3",
+      "set_vis_ref": "0c2b11ee3c5a86b84da50d8feb00dca07324f0f199a3c35d4e1da9bd8d467257",
+      "set_sentry_ref": "6512500cd182bc6f522128b7115792e390c9e798aeffd77dc5042c7df762918f",
+      "begin_mode_switch_blend": "ff022a500296dde03a32544c1c28159efe5817a3ce759a5f552e2260817fe779",
+      "update_mode_switch_blend": "1b0c561a94f2261d1c02ba479c6b8e5ab16d4ff7472cc6509545af42fd6d0d4a",
+      "current_yaw_offset_rad": "0ae18781a3434cdb02d968fc8a030381b3dfdeddf30943a7278fbfecbee0149a",
+      "set_sentry_yaw_ref_from_offset": "dac8e2d6eb0fb6415b6920a9c1bc50579b72d797b4c4cbe5cdec38f51fc42e10",
+      "encoder_rel_yaw_rad": "a2b9d2f2f05b6c19eab1b125fc198f6034b033940f914318adb9554a6e98d4d5",
+      "set_yaw_ref_from_global": "563aac4a54cb4d0c4f9de1b67e32888235707fc104e18edda68234c993f36f71",
+      "set_yaw_ref_from_offset": "38f47adaf7c83d03cb43436fdc3f6cf56352c39c795460d3cd57fc5e4744c4b5",
+      "set_refs_from_imus": "3632d83050ef4836fd4e5adac8e2007b432d59e1f307f0e25c7702904987133d",
+      "sync_refs_from_imus": "17941a9f1c7273f6d1ecf910a4567e39303cb824141f9bfb4a6f8cee0676dd46",
+      "update_vis_base_planner": "96c900d7c8dae4b7a2f15accbd56f92a27b39fe5ff7c2b0351d2e9a5c69c72b6",
+      "record_vis_base_state_switch": "434dc9012e3316b9b50c397316633418ad20db2e8ec49d887c47e0c0aadd2608",
+      "reset_vis_base_planner": "08abf42e1d8796e4123c3665e16c0348af29bb066b76b8b54721de4567995981",
+      "update_vis_yaw_alignment": "20d712a12a576c94033da71e089e37b49c324c656925388b3522b376b6f45463",
+      "begin_vis_init_lock_centering": "3a7d5509526d45d0b4af48b7c46ed1698d8c92da1da3b17ea4f270ce98ba20d9"
+    },
+    "moved": {
+      "update_control": {
+        "baseline_line": 67,
+        "candidate_line": 11
+      },
+      "read_yaw_rad": {
+        "baseline_line": 296,
+        "candidate_line": 240
+      },
+      "read_pitch_rad": {
+        "baseline_line": 301,
+        "candidate_line": 245
+      },
+      "read_motor_rad": {
+        "baseline_line": 306,
+        "candidate_line": 250
+      },
+      "angle_error_rad": {
+        "baseline_line": 320,
+        "candidate_line": 264
+      },
+      "measured_yaw_torque_nm": {
+        "baseline_line": 325,
+        "candidate_line": 269
+      },
+      "reset_pids": {
+        "baseline_line": 338,
+        "candidate_line": 282
+      },
+      "set_roll_mode_ref": {
+        "baseline_line": 362,
+        "candidate_line": 306
+      },
+      "configure_roll_ctrl": {
+        "baseline_line": 368,
+        "candidate_line": 312
+      },
+      "update_roll_control": {
+        "baseline_line": 378,
+        "candidate_line": 322
+      },
+      "reset_roll_reference": {
+        "baseline_line": 402,
+        "candidate_line": 346
+      },
+      "reset_control_outputs": {
+        "baseline_line": 409,
+        "candidate_line": 353
+      },
+      "update_motor_feedback": {
+        "baseline_line": 1027,
+        "candidate_line": 370
+      },
+      "configure_gimbal_ctrls": {
+        "baseline_line": 1058,
+        "candidate_line": 381
+      }
+    }
+  },
+  "host": {
+    "baseline": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "errors": 0,
+      "warnings": {
+        "C4459": 2
+      },
+      "trace_lines": 216,
+      "trace_sha256": "3cf9b7491d34bc508de11955900cc2a873ef901c22586a1452fbf16a9ed3d4ea"
+    },
+    "candidate": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "errors": 0,
+      "warnings": {
+        "C4459": 2
+      },
+      "trace_lines": 216,
+      "trace_sha256": "3cf9b7491d34bc508de11955900cc2a873ef901c22586a1452fbf16a9ed3d4ea"
+    }
+  },
+  "keil": {
+    "baseline": {
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "hex_sha256": "ab415ea5abb21978acf35188ab47c49fc5f729a14ec207c6ef4f513b332c98e2",
+      "resources": {
+        "Code": 173704,
+        "RO": 3492,
+        "RW": 536,
+        "ZI": 61120
+      },
+      "data_symbols": {
+        "gimbal_tf_tuning": {
+          "address": "0x20000168",
+          "bytes": 156,
+          "object": "gimbal_control.o"
+        },
+        "gimbal": {
+          "address": "0x20002a28",
+          "bytes": 3004,
+          "object": "control_task.o"
+        },
+        "App::Onmi::gimbalMotionStatus": {
+          "address": "0x2000245c",
+          "bytes": 12,
+          "object": "control_task.o"
+        },
+        "App::Onmi::visionTrackingStatus": {
+          "address": "0x20000128",
+          "bytes": 64,
+          "object": "control_task.o"
+        }
+      },
+      "shared_helper": {
+        "name": "(anonymous namespace)::valid_tuning_value(float, float, float, float)",
+        "address": "0x08014465",
+        "bytes": 86,
+        "object": "gimbal_control.o"
+      }
+    },
+    "candidate": {
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "hex_sha256": "cddafebf96377c1b1bb35129240fb64e942f747ed510009cdd61465e2620da42",
+      "resources": {
+        "Code": 173704,
+        "RO": 3492,
+        "RW": 536,
+        "ZI": 61120
+      },
+      "data_symbols": {
+        "gimbal_tf_tuning": {
+          "address": "0x20000168",
+          "bytes": 156,
+          "object": "gimbal_control.o"
+        },
+        "gimbal": {
+          "address": "0x20002a28",
+          "bytes": 3004,
+          "object": "control_task.o"
+        },
+        "App::Onmi::gimbalMotionStatus": {
+          "address": "0x2000245c",
+          "bytes": 12,
+          "object": "control_task.o"
+        },
+        "App::Onmi::visionTrackingStatus": {
+          "address": "0x20000128",
+          "bytes": 64,
+          "object": "control_task.o"
+        }
+      },
+      "shared_helper": {
+        "name": "OnmiGimbalDetail::valid_tuning_value(float, float, float, float)",
+        "address": "0x080175d1",
+        "bytes": 86,
+        "object": "gimbal_control.o"
+      }
+    }
+  },
+  "arm_layout": {
+    "fromelf_exits": {
+      "baseline": 0,
+      "candidate": 0
+    },
+    "before_and_after_equal": true,
+    "gimbal": {
+      "bytes": 3004,
+      "field_records": 718,
+      "layout_sha256": "6b1661cad8238809cc2319eb1b64a2010c4cb8eb1835b87fa10486b740078996",
+      "top_level_offsets": {
+        "base_": 0,
+        "blend_": 2880,
+        "dual_": 1612,
+        "manual_": 1176,
+        "pitch_": 708,
+        "roll_": 860,
+        "sentry_": 2896,
+        "state_": 2904,
+        "tf_": 1768,
+        "tracking_": 1500,
+        "vision_": 1220,
+        "yaw_": 160
+      }
+    },
+    "watch": {
+      "bytes": 156,
+      "field_records": 48,
+      "layout_sha256": "c3c893a03266df87df8c99f9355143f75bf6ea21495eb95b38bc13911952041a",
+      "top_level_offsets": {
+        "base": 0,
+        "pitch": 92,
+        "reference": 140,
+        "roll": 128,
+        "yaw": 36
+      }
+    },
+    "watch_all_field_offsets": [
+      [
+        "base",
+        0,
+        "Base"
+      ],
+      [
+        "base.angle_pid",
+        0,
+        "AnglePid"
+      ],
+      [
+        "base.angle_pid.integral_max",
+        20,
+        "float"
+      ],
+      [
+        "base.angle_pid.integral_reset_rad",
+        28,
+        "float"
+      ],
+      [
+        "base.angle_pid.integral_separation_rad",
+        24,
+        "float"
+      ],
+      [
+        "base.angle_pid.kd",
+        8,
+        "float"
+      ],
+      [
+        "base.angle_pid.ki",
+        4,
+        "float"
+      ],
+      [
+        "base.angle_pid.kp",
+        0,
+        "float"
+      ],
+      [
+        "base.angle_pid.output_max",
+        12,
+        "float"
+      ],
+      [
+        "base.angle_pid.output_min",
+        16,
+        "float"
+      ],
+      [
+        "base.mit_kd",
+        32,
+        "float"
+      ],
+      [
+        "pitch",
+        92,
+        "Pitch"
+      ],
+      [
+        "pitch.angle_pid",
+        92,
+        "AnglePid"
+      ],
+      [
+        "pitch.angle_pid.integral_max_rad_s",
+        112,
+        "float"
+      ],
+      [
+        "pitch.angle_pid.integral_reset_rad",
+        120,
+        "float"
+      ],
+      [
+        "pitch.angle_pid.integral_separation_rad",
+        116,
+        "float"
+      ],
+      [
+        "pitch.angle_pid.kd",
+        100,
+        "float"
+      ],
+      [
+        "pitch.angle_pid.ki",
+        96,
+        "float"
+      ],
+      [
+        "pitch.angle_pid.kp",
+        92,
+        "float"
+      ],
+      [
+        "pitch.angle_pid.output_max_radps",
+        104,
+        "float"
+      ],
+      [
+        "pitch.angle_pid.output_min_radps",
+        108,
+        "float"
+      ],
+      [
+        "pitch.mit_kd",
+        124,
+        "float"
+      ],
+      [
+        "reference",
+        140,
+        "Reference"
+      ],
+      [
+        "reference.base_rad",
+        140,
+        "float"
+      ],
+      [
+        "reference.pitch_rad",
+        148,
+        "float"
+      ],
+      [
+        "reference.roll_rad",
+        152,
+        "float"
+      ],
+      [
+        "reference.yaw_rad",
+        144,
+        "float"
+      ],
+      [
+        "roll",
+        128,
+        "Impedance"
+      ],
+      [
+        "roll.damping_nms_rad",
+        132,
+        "float"
+      ],
+      [
+        "roll.stiffness_nm_per_rad",
+        128,
+        "float"
+      ],
+      [
+        "roll.transform_ratio",
+        136,
+        "float"
+      ],
+      [
+        "yaw",
+        36,
+        "Yaw"
+      ],
+      [
+        "yaw.angle_pid",
+        36,
+        "AnglePid"
+      ],
+      [
+        "yaw.angle_pid.integral_max",
+        56,
+        "float"
+      ],
+      [
+        "yaw.angle_pid.integral_reset_rad",
+        64,
+        "float"
+      ],
+      [
+        "yaw.angle_pid.integral_separation_rad",
+        60,
+        "float"
+      ],
+      [
+        "yaw.angle_pid.kd",
+        44,
+        "float"
+      ],
+      [
+        "yaw.angle_pid.ki",
+        40,
+        "float"
+      ],
+      [
+        "yaw.angle_pid.kp",
+        36,
+        "float"
+      ],
+      [
+        "yaw.angle_pid.output_max",
+        48,
+        "float"
+      ],
+      [
+        "yaw.angle_pid.output_min",
+        52,
+        "float"
+      ],
+      [
+        "yaw.speed_pid",
+        68,
+        "SpeedPid"
+      ],
+      [
+        "yaw.speed_pid.integral_max",
+        88,
+        "float"
+      ],
+      [
+        "yaw.speed_pid.kd",
+        76,
+        "float"
+      ],
+      [
+        "yaw.speed_pid.ki",
+        72,
+        "float"
+      ],
+      [
+        "yaw.speed_pid.kp",
+        68,
+        "float"
+      ],
+      [
+        "yaw.speed_pid.output_max",
+        80,
+        "float"
+      ],
+      [
+        "yaw.speed_pid.output_min",
+        84,
+        "float"
+      ]
+    ],
+    "same_watch_initializers": {
+      "object": "gimbal_control.o",
+      "section": ".data.gimbal_tf_tuning",
+      "bytes": 156,
+      "alignment": 4,
+      "sha256": "e1b285165772f3d6f542ea5ff7ceec6f05834af06bd934904e38ccc5d93b3cb2",
+      "hex_little_endian": "0000c04000000000000000000000a0410000a0c10000a040295c8f3d9a99193ecdcc4c3f0000a041000000000000000000004842000048c20000803f295c8f3d9a99193ecdcc4c3e0000000000000000a2450e40a2450ec0000000000000a04100000000000000008470d1418470d1c1f366df3fc2b8b23d920a863e6666663f00000042000020409a99193fd1229b40cdcca8405c8fb2409a999540"
+    },
+    "watch_read_sites": {
+      "baseline": {
+        "GIMBAL/RtosTask/gimbal_control.cpp": [
+          {
+            "line": 385,
+            "statement": ": valid_tuning_value(gimbal_tf_tuning.roll.stiffness_nm_per_rad, defaults.stiffness_nm_per_rad, 0.0f, 500.0f);"
+          },
+          {
+            "line": 388,
+            "statement": ": valid_tuning_value(gimbal_tf_tuning.roll.damping_nms_rad, defaults.damping_nms_rad,"
+          },
+          {
+            "line": 392,
+            "statement": ": valid_tuning_value(gimbal_tf_tuning.roll.transform_ratio, defaults.transform_ratio, 0.0f, 1.0f);"
+          },
+          {
+            "line": 1225,
+            "statement": "const auto &base = gimbal_tf_tuning.base;"
+          },
+          {
+            "line": 1226,
+            "statement": "const auto &yaw = gimbal_tf_tuning.yaw;"
+          },
+          {
+            "line": 1227,
+            "statement": "const auto &pitch = gimbal_tf_tuning.pitch;"
+          },
+          {
+            "line": 1583,
+            "statement": "const auto &target = gimbal_tf_tuning.reference;"
+          },
+          {
+            "line": 1670,
+            "statement": "base_cmd.kd = valid_tuning_value(gimbal_tf_tuning.base.mit_kd, cfg::gimbal.transform.base.mit_kd, 0.0f, 5.0f);"
+          },
+          {
+            "line": 1694,
+            "statement": "? valid_tuning_value(gimbal_tf_tuning.pitch.mit_kd, cfg::gimbal.transform.pitch.mit_kd, 0.0f, 5.0f)"
+          }
+        ]
+      },
+      "candidate": {
+        "GIMBAL/RtosTask/gimbal_control.cpp": [
+          {
+            "line": 710,
+            "statement": "const auto &base = gimbal_tf_tuning.base;"
+          },
+          {
+            "line": 711,
+            "statement": "const auto &yaw = gimbal_tf_tuning.yaw;"
+          },
+          {
+            "line": 712,
+            "statement": "const auto &pitch = gimbal_tf_tuning.pitch;"
+          },
+          {
+            "line": 1068,
+            "statement": "const auto &target = gimbal_tf_tuning.reference;"
+          },
+          {
+            "line": 1155,
+            "statement": "base_cmd.kd = valid_tuning_value(gimbal_tf_tuning.base.mit_kd, cfg::gimbal.transform.base.mit_kd, 0.0f, 5.0f);"
+          },
+          {
+            "line": 1179,
+            "statement": "? valid_tuning_value(gimbal_tf_tuning.pitch.mit_kd, cfg::gimbal.transform.pitch.mit_kd, 0.0f, 5.0f)"
+          }
+        ],
+        "GIMBAL/RtosTask/gimbal_loops.cpp": [
+          {
+            "line": 329,
+            "statement": ": valid_tuning_value(gimbal_tf_tuning.roll.stiffness_nm_per_rad, defaults.stiffness_nm_per_rad, 0.0f, 500.0f);"
+          },
+          {
+            "line": 332,
+            "statement": ": valid_tuning_value(gimbal_tf_tuning.roll.damping_nms_rad, defaults.damping_nms_rad,"
+          },
+          {
+            "line": 336,
+            "statement": ": valid_tuning_value(gimbal_tf_tuning.roll.transform_ratio, defaults.transform_ratio, 0.0f, 1.0f);"
+          }
+        ]
+      }
+    }
+  },
+  "linker": {
+    "equal_gimbal_method_references_after_normalizing_object_and_helper_name": 444,
+    "same_size_thumb_code_symbols": 1571,
+    "thumb_code_symbols_with_new_address": 72,
+    "same_hex_load_addresses": 177536,
+    "hex_bytes_with_different_values": 12291,
+    "equal_control_stack_records": 116,
+    "moved_methods_stack": {
+      "GimbalCtrl::reset_pids(bool)": {
+        "code_bytes": 248,
+        "frame_bytes": 40,
+        "max_depth_bytes": 284,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::read_yaw_rad(Sentry::IMUData const&)": {
+        "code_bytes": 24,
+        "frame_bytes": 16,
+        "max_depth_bytes": 112,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::read_motor_rad(Sentry::MotorFeedback const&)": {
+        "code_bytes": 80,
+        "frame_bytes": 16,
+        "max_depth_bytes": 112,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::read_pitch_rad(Sentry::IMUData const&)": {
+        "code_bytes": 20,
+        "frame_bytes": 16,
+        "max_depth_bytes": 20,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::update_control(OnmiGimbalMode, Sentry::IMUData const&, Sentry::IMUData const&, Sentry::MotorFeedback const&)": {
+        "code_bytes": 2276,
+        "frame_bytes": 352,
+        "max_depth_bytes": 1212,
+        "unknown_stack_size": true,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::angle_error_rad(float, float)": {
+        "code_bytes": 32,
+        "frame_bytes": 16,
+        "max_depth_bytes": 136,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::set_roll_mode_ref(OnmiGimbalMode)": {
+        "code_bytes": 74,
+        "frame_bytes": 16,
+        "max_depth_bytes": 16,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::configure_roll_ctrl()": {
+        "code_bytes": 96,
+        "frame_bytes": 56,
+        "max_depth_bytes": 80,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::update_roll_control(bool, float)": {
+        "code_bytes": 512,
+        "frame_bytes": 120,
+        "max_depth_bytes": 860,
+        "unknown_stack_size": true,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::reset_roll_reference(float)": {
+        "code_bytes": 76,
+        "frame_bytes": 24,
+        "max_depth_bytes": 172,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::reset_control_outputs()": {
+        "code_bytes": 268,
+        "frame_bytes": 112,
+        "max_depth_bytes": 244,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::update_motor_feedback(GimbalCtrl::MotorState&, Sentry::MotorFeedback const&)": {
+        "code_bytes": 120,
+        "frame_bytes": 32,
+        "max_depth_bytes": 144,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::configure_gimbal_ctrls()": {
+        "code_bytes": 1048,
+        "frame_bytes": 520,
+        "max_depth_bytes": 656,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      },
+      "GimbalCtrl::measured_yaw_torque_nm(Sentry::MotorFeedback const&) const": {
+        "code_bytes": 100,
+        "frame_bytes": 24,
+        "max_depth_bytes": 108,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o",
+        "candidate_object": "gimbal_loops.o"
+      }
+    },
+    "selected_stack": {
+      "GimbalCtrl::Update()": {
+        "code_bytes": 2122,
+        "frame_bytes": 776,
+        "max_depth_bytes": 1988,
+        "unknown_stack_size": true,
+        "object": "gimbal_control.o"
+      },
+      "ShooterCtrl::Update()": {
+        "code_bytes": 1448,
+        "frame_bytes": 672,
+        "max_depth_bytes": 1208,
+        "unknown_stack_size": false,
+        "object": "shooter_control.o"
+      },
+      "control_task": {
+        "code_bytes": 90,
+        "frame_bytes": 24,
+        "max_depth_bytes": 2012,
+        "unknown_stack_size": true,
+        "object": "control_task.o"
+      },
+      "OnmiGimbalDetail::valid_tuning_value(float, float, float, float)": {
+        "code_bytes": 86,
+        "frame_bytes": 20,
+        "max_depth_bytes": 20,
+        "unknown_stack_size": false,
+        "object": "gimbal_control.o"
+      }
+    }
+  },
+  "main_workspace": {
+    "entries": 1973,
+    "index_sha256": "cc95826053cbfbccef8a25bdadd3c59b95d83b958c5fdaef6dbe597f15cb53fe",
+    "head": "65f6ffcc49e67e5cc21c6ed8b9b935033675103c",
+    "branch": "codex/sentry-maintainability-refactor",
+    "all_snapshot_entries_equal": true
+  },
+  "arm_disassembly": {
+    "fromelf_exits": {
+      "baseline": 0,
+      "candidate": 0
+    },
+    "symbols_compared": 1571,
+    "symbols_with_changed_instruction_encoding": 55,
+    "instruction_encoding_changes": {
+      "BL unchanged symbolic target": 262,
+      "MOV/MOVT unchanged BoardTask function pointer": 1
+    },
+    "outside_compared_symbol_ranges": 0,
+    "outside_ranges": [],
+    "examples": [
+      {
+        "symbol": "GimbalCtrl::publish_control(bool)",
+        "relative_offset": 124,
+        "before_address": "0x800e9f4",
+        "after_address": "0x800e9f4",
+        "before": "BL       _ZN12_GLOBAL__N_118valid_tuning_valueEffff ; 0x8014464",
+        "after": "BL       _ZN16OnmiGimbalDetail18valid_tuning_valueEffff ; 0x80175d0",
+        "reason": "BL unchanged symbolic target"
+      },
+      {
+        "symbol": "remote_task",
+        "relative_offset": 58,
+        "before_address": "0x8026bc2",
+        "after_address": "0x8026bc2",
+        "before": "BL       _ZN12_GLOBAL__N_17StartRxERN3HAL4UART11IUartDeviceERKNS_6RxPortE ; 0x801465c",
+        "after": "BL       _ZN12_GLOBAL__N_17StartRxERN3HAL4UART11IUartDeviceERKNS_6RxPortE ; 0x8014604",
+        "reason": "BL unchanged symbolic target"
+      }
+    ]
+  },
+  "history": {
+    "B1": "65f6ffcc49e67e5cc21c6ed8b9b935033675103c",
+    "B7": "8c66280a09d1fa99fd7302f683a3ce35f7b29c66",
+    "B2": "f2214188b9371909531f65dd2fcfe57f27c19da5"
+  }
+}

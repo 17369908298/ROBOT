@@ -1,0 +1,206 @@
+{
+  "date_local": "2026-12-03 Asia/Shanghai",
+  "input": {
+    "description": "git archive of the staged tree; later changes limited to release evidence and report",
+    "snapshot_tree": "092eb97b48c4d6befd514d1d53a2c05ea0d68a86",
+    "archive_sha256": "6f1f72052638a1d43bc4ba1cefdaa27789c00cf7f14b9c7419bf664035207076",
+    "source_subtrees": {
+      "CHASSIS": "f3722c647a5c79b89d82c28a7c950942432cb09b",
+      "GIMBAL": "8b6c1691020fd6c2f530cda1fd36bd11e7ec4705",
+      "shared": "328bb2edc5982bab73035ada03f0558643e5dc62",
+      "tests": "2aaca2e8685fb2147b5a5a16c2406993e9a840af",
+      "tools": "70ab84e63cc6498d3611024d4ba7e38b6a380725"
+    },
+    "manifest_sources_lf_sha256_verified": 31,
+    "formal_config_lf_sha256": "0f58185d24b2e2cccd601913470d4d2aec94263bedd9c8ce6e255c1fa3ba5afa"
+  },
+  "host_invocations": [
+    {
+      "name": "control-checks",
+      "exit": 0
+    },
+    {
+      "name": "vofa",
+      "exit": 0
+    },
+    {
+      "name": "chassis-command-default",
+      "exit": 0
+    },
+    {
+      "name": "chassis-command-reset",
+      "exit": 0
+    },
+    {
+      "name": "chassis-control-default",
+      "exit": 0
+    },
+    {
+      "name": "chassis-control-official",
+      "exit": 0
+    },
+    {
+      "name": "gimbal-control",
+      "exit": 0
+    },
+    {
+      "name": "board-link",
+      "exit": 0
+    }
+  ],
+  "host_suites": {
+    "vofa": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": 0,
+      "warning_codes": {},
+      "run_lines": 12,
+      "run_lf_sha256": "1be16d50d02d694144cbbacc73e00946a00e1c593c189bdcf35f4f55404bc081",
+      "equals_archived_trace": true
+    },
+    "chassis-command-default": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": 1,
+      "warning_codes": {
+        "C4127": 1
+      },
+      "run_lines": 49,
+      "run_lf_sha256": "e1f255906eaf621e62297775899110d3e9fdc01891ad71fbd85bff5a51bf18c6",
+      "equals_archived_trace": true
+    },
+    "chassis-command-reset": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": 1,
+      "warning_codes": {
+        "C4127": 1
+      },
+      "run_lines": 49,
+      "run_lf_sha256": "5e6f8e6233a780cd4430ac08de79695ae20b545e6613d88515a8dc98d10a43c6",
+      "equals_archived_trace": true
+    },
+    "chassis-control-default": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": 3,
+      "warning_codes": {
+        "C4459": 2,
+        "C4127": 1
+      },
+      "run_lines": 56,
+      "run_lf_sha256": "928da30d1ccb278d6ca2b02828d30966634dbbf5b64c0ed4b4c6c746ef67f3e5",
+      "equals_archived_trace": true
+    },
+    "chassis-control-official": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": 3,
+      "warning_codes": {
+        "C4459": 2,
+        "C4127": 1
+      },
+      "run_lines": 64,
+      "run_lf_sha256": "e3256a8b0059a678205877ae82f23a594d5af66ffa31fb0b0856f029e1733ccc",
+      "equals_archived_trace": true
+    },
+    "gimbal-control": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": 2,
+      "warning_codes": {
+        "C4459": 2
+      },
+      "run_lines": 216,
+      "run_lf_sha256": "992b91fd79dd34d2fab066bc847c153b4a31f58f38ff7f7953326249ba647eea",
+      "equals_archived_trace": true
+    },
+    "board-link/CHASSIS": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": 16,
+      "warning_codes": {
+        "C4458": 2,
+        "C4459": 2,
+        "C4244": 12
+      },
+      "run_lines": 12,
+      "run_lf_sha256": "b2c967f36155d5a458c9bf8e18243514a9bc25ae0d8f52a375be6d2b37bd5175",
+      "equals_archived_trace": true
+    },
+    "board-link/GIMBAL": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "warnings": 2,
+      "warning_codes": {
+        "C4459": 2
+      },
+      "run_lines": 12,
+      "run_lf_sha256": "c9bfe8aa6a9a5341e27bce1d3bea38bc052c3abd5b11f38811ce007d90ae19e1",
+      "equals_archived_trace": true
+    }
+  },
+  "keil_rebuilds": {
+    "chassis-default": {
+      "target": "Board_C_F407",
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "code_ro_rw_zi_bytes": [
+        120220,
+        2520,
+        252,
+        39380
+      ],
+      "hex_sha256": "2cb9a310638a48f4af22003eb1bbe883954dfeaca011f93495a7821b0c1cbce8",
+      "equals_worker_final_hex": true
+    },
+    "gimbal": {
+      "target": "Hero_gimbal",
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "code_ro_rw_zi_bytes": [
+        173704,
+        3492,
+        536,
+        61120
+      ],
+      "hex_sha256": "ab415ea5abb21978acf35188ab47c49fc5f729a14ec207c6ef4f513b332c98e2",
+      "equals_worker_final_hex": true
+    },
+    "chassis-official": {
+      "target": "Board_C_F407",
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "code_ro_rw_zi_bytes": [
+        120220,
+        2520,
+        252,
+        39380
+      ],
+      "hex_sha256": "256dc19149f6bd088289c04cce529d352b92ecc6380fe1aba9142194b7965e8c",
+      "equals_worker_final_hex": true
+    }
+  },
+  "whitespace_check": {
+    "scope": "all staged paths except unchanged vendor startup sources and verbatim Keil log evidence",
+    "exit": 0,
+    "exceptions": [
+      "CHASSIS/MDK-ARM/startup_stm32f407xx.s",
+      "GIMBAL/MDK-ARM/startup_stm32f427xx.s",
+      "docs/test-evidence/keil-builds.txt",
+      "docs/test-evidence/release-builds.txt"
+    ]
+  },
+  "limitations": [
+    "HAL/RTOS/DMA are simulated in host suites.",
+    "No flashing, hardware runtime, real task latency or stack high-water mark measurement."
+  ],
+  "control_checks_compile": {
+    "exit": 0,
+    "warnings": 0,
+    "compile_log_lf_sha256": "b70ee5bac88df56757643ad0473c6651254aeadd321b86475d2884fb4e364845"
+  }
+}

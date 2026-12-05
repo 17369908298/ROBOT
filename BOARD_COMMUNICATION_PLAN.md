@@ -28,7 +28,7 @@
 
 原始 **80 B**，COBS 加分隔符最多 **82 B**。HostMotionRequest 是 vx/vy/wz 三个 float、u32 源时间和四字节零保留区，无姿态含义。HostPoseRequest 在云台本地消费，不跨板转发。
 
-GimbalMotionGate 偏移 50 为内部机构状态；51 为零值保留字节；52 为 tf_complete；53 为 pose_confirmed；54–57 为源时间。此块保留线上布局，底盘不再导入或用于控制运动。USB pose_state 经显式映射生成，不直接复制内部状态。所有模式均取消云台锁车请求、云台故障触发底盘停车以及底盘锁车回执。
+GimbalMotionGate 偏移 50 为内部机构状态；51 为零值保留字节；52 为 tf_complete；53 为 pose_confirmed；54–57 为源时间。云台发布时，`tf_complete` 仅在 TRANSFORM 为 1，`pose_confirmed` 在 NORMAL 或 TRANSFORM 为 1，其余状态为 0。两者均来自变形状态机。此块保留线上布局，底盘不再导入或用于控制运动。USB pose_state 经显式映射生成，不直接复制内部状态。所有模式均取消云台锁车请求、云台故障触发底盘停车以及底盘锁车回执。
 
 ## 底盘→云台 A5 32
 

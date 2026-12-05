@@ -1,0 +1,31 @@
+[CHASSIS]
+Compile exit 0
+Run exit 0
+chassis-tx matches fixed wire bytes (136)
+checkpoint=1 rx=0 old=0 crc=0 framing=0 clock=1008
+checkpoint=2 rx=0 old=0 crc=0 framing=0 clock=1016
+checkpoint=3 rx=1 old=0 crc=0 framing=0 clock=1024
+checkpoint=4 rx=2 old=0 crc=0 framing=0 clock=1032
+checkpoint=5 rx=2 old=1 crc=0 framing=0 clock=1040
+checkpoint=6 rx=2 old=1 crc=1 framing=0 clock=1048
+checkpoint=7 rx=2 old=1 crc=1 framing=1 clock=1056
+checkpoint=8 rx=3 old=1 crc=1 framing=1 clock=1347
+checkpoint=9 rx=3 old=1 crc=1 framing=1 clock=1348
+checkpoint=10 rx=3 old=1 crc=1 framing=1 clock=1356
+PASS chassis-tx production transmit, DMA import, freshness and peer restart
+
+[GIMBAL]
+Compile exit 0
+Run exit 0
+gimbal-tx matches fixed wire bytes (82)
+checkpoint=1 rx=0 old=0 crc=0 framing=0 clock=1008
+checkpoint=2 rx=0 old=0 crc=0 framing=0 clock=1016
+checkpoint=3 rx=1 old=0 crc=0 framing=0 clock=1024
+checkpoint=4 rx=2 old=0 crc=0 framing=0 clock=1032
+checkpoint=5 rx=2 old=1 crc=0 framing=0 clock=1040
+checkpoint=6 rx=2 old=1 crc=1 framing=0 clock=1048
+checkpoint=7 rx=2 old=1 crc=1 framing=1 clock=1056
+checkpoint=8 rx=3 old=1 crc=1 framing=1 clock=1145
+checkpoint=9 rx=3 old=1 crc=1 framing=1 clock=1146
+checkpoint=10 rx=3 old=1 crc=1 framing=1 clock=1154
+PASS gimbal-tx production transmit, DMA import, freshness and peer restart

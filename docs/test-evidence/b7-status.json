@@ -1,0 +1,491 @@
+{
+  "batch": "B7",
+  "date_local": "2026-12-04 Asia/Shanghai",
+  "baseline_commit": "65f6ffcc49e67e5cc21c6ed8b9b935033675103c",
+  "branch": "codex/sentry-b7-control-status",
+  "scope": "Board-local status declarations and direct ShooterCtrl includes; matching controller snapshots required.",
+  "tools": {
+    "host": "MSVC 19.44.35217.0 x64",
+    "powershell": "7.6.9",
+    "keil": "MDK/uVision 5.39.0.0",
+    "armclang": "Arm Compiler for Embedded 6.21 (5ec1fd00)"
+  },
+  "archive_sha256": "06d6b6b57f78c3dca85b5537c00c2a3a61151de2db75002b809f5e594e12531b",
+  "snapshots": {
+    "baseline": {
+      "verified_archive_members": 1958,
+      "b7_new_header_verified_against_worktree": false,
+      "rte_line_endings_only": {
+        "path": "GIMBAL/MDK-ARM/RTE/_Hero_gimbal/RTE_Components.h",
+        "before": "c73b602ac4f95bd4de0e0c2272c218eea8baddec34c08f11f4c9301ce7093054",
+        "after": "5084fbb0ba01d3c7b1fc3f2150d9f99803e330c4a0d5eaf0738b0ee2c7fb5eb1",
+        "before_crlf_count": 21,
+        "after_lf_count": 21,
+        "after_crlf_count": 0
+      }
+    },
+    "candidate": {
+      "verified_archive_members": 1958,
+      "b7_new_header_verified_against_worktree": true,
+      "rte_line_endings_only": {
+        "path": "GIMBAL/MDK-ARM/RTE/_Hero_gimbal/RTE_Components.h",
+        "before": "c73b602ac4f95bd4de0e0c2272c218eea8baddec34c08f11f4c9301ce7093054",
+        "after": "5084fbb0ba01d3c7b1fc3f2150d9f99803e330c4a0d5eaf0738b0ee2c7fb5eb1",
+        "before_crlf_count": 21,
+        "after_lf_count": 21,
+        "after_crlf_count": 0
+      }
+    }
+  },
+  "files": {
+    "GIMBAL/RtosTask/gimbal_control.hpp": {
+      "baseline": {
+        "lines": 449,
+        "sha256": "5f59f481153304098bd348735fc436ea6f83e329d8a98986d107ed68b2244a62",
+        "lf_sha256": "0b15de13c05bd93bdf35885d5887f10e05e0e5662d8d0498c7a5db6d5c44bb28"
+      },
+      "candidate": {
+        "lines": 413,
+        "sha256": "978d39134170263d70c8f14fc99c51a244b9870751c7e6e96748047aecd0a80a",
+        "lf_sha256": "81d31b2a961f7dcfa725c4cab6e205ac1ee78c774ef78ea3f0bc1c1d03c0438f"
+      }
+    },
+    "GIMBAL/RtosTask/shooter_control.cpp": {
+      "baseline": {
+        "lines": 860,
+        "sha256": "79731a938ecb190c1d94b0135ca144527727d171ac09e81d13c0b37778184f4b",
+        "lf_sha256": "021b5dd64ea668e964cab3d7f64e43fbb617d995fd0eba4f1a42125d04e6e740"
+      },
+      "candidate": {
+        "lines": 860,
+        "sha256": "0d0c2cb761b365b6ce7091e0954d3bc1b4d92b0dca97a1bed9e304fc37a2d15d",
+        "lf_sha256": "d3775760b2c673e8ff29b1961964e519905ef74d66cf93604ab2c6cb5411045f"
+      }
+    },
+    "GIMBAL/communication/control_status.hpp": {
+      "baseline": null,
+      "candidate": {
+        "lines": 43,
+        "sha256": "83305bdb03ee1fc483873d7d2fa6bcd27970f13cc630a12e7d51dfe77f51ca9b",
+        "lf_sha256": "83305bdb03ee1fc483873d7d2fa6bcd27970f13cc630a12e7d51dfe77f51ca9b"
+      }
+    },
+    "tools/check_controller.ps1": {
+      "baseline": {
+        "lines": 64,
+        "sha256": "6c8133f41bb480148ffafb7ae3ad8b580f66acc02330feab82637e9e1205eaa9",
+        "lf_sha256": "5618b6b2bc6b8191d9b044e8009604a0b4f3c357f36228893239498440690f5b"
+      },
+      "candidate": {
+        "lines": 63,
+        "sha256": "6277d72c266fca3e1ef78e09fa01a1992f28730c15a893ce19251cfc0f179512",
+        "lf_sha256": "49e2d30420e2114a94f6e279ef8e737a0c7b92894e1b1b7d80e0ce310f3193c4"
+      }
+    },
+    "GIMBAL/RtosTask/gimbal_control.cpp": {
+      "baseline": {
+        "lines": 2452,
+        "sha256": "2a6d976d93d9f39d668f4a9bd64ded8d31270c36d512f5aa93c55f8f61ee2b97",
+        "lf_sha256": "cf94d081e86d41623411981011640cb6e305dc999fa98e697411249d36b33fc2"
+      },
+      "candidate": {
+        "lines": 2452,
+        "sha256": "2a6d976d93d9f39d668f4a9bd64ded8d31270c36d512f5aa93c55f8f61ee2b97",
+        "lf_sha256": "cf94d081e86d41623411981011640cb6e305dc999fa98e697411249d36b33fc2"
+      }
+    },
+    "GIMBAL/RtosTask/control_task.cpp": {
+      "baseline": {
+        "lines": 71,
+        "sha256": "4b0132bd73da408363986cce3638d85433bbf5ffde98d1956153bb7a23e31b78",
+        "lf_sha256": "123a76a1745b08adf4417636cc7b4f4ceee89def73ea8df538dbc723ac81d7f1"
+      },
+      "candidate": {
+        "lines": 71,
+        "sha256": "4b0132bd73da408363986cce3638d85433bbf5ffde98d1956153bb7a23e31b78",
+        "lf_sha256": "123a76a1745b08adf4417636cc7b4f4ceee89def73ea8df538dbc723ac81d7f1"
+      }
+    },
+    "GIMBAL/RtosTask/robot_config.hpp": {
+      "baseline": {
+        "lines": 11,
+        "sha256": "296c072984ef5311f8f9a4ee3621dab9931e3ff20f5552c2bec18769a103355d",
+        "lf_sha256": "5ac2783d5f498687b785883fb373a672460351881f5b4cb80489ddb10cc59638"
+      },
+      "candidate": {
+        "lines": 11,
+        "sha256": "296c072984ef5311f8f9a4ee3621dab9931e3ff20f5552c2bec18769a103355d",
+        "lf_sha256": "5ac2783d5f498687b785883fb373a672460351881f5b4cb80489ddb10cc59638"
+      }
+    },
+    "GIMBAL/MDK-ARM/Hero_gimbal.uvprojx": {
+      "baseline": {
+        "lines": 894,
+        "sha256": "7dd4fafa6a1264cc79c035087fc1d2453e25f8c192c3bb33f624332fbe67c2c9",
+        "lf_sha256": "e176b05686ee52e6d8f176fdf05f2ecc4cbcf5d814105e662a2e68ba9d20fc96"
+      },
+      "candidate": {
+        "lines": 894,
+        "sha256": "7dd4fafa6a1264cc79c035087fc1d2453e25f8c192c3bb33f624332fbe67c2c9",
+        "lf_sha256": "e176b05686ee52e6d8f176fdf05f2ecc4cbcf5d814105e662a2e68ba9d20fc96"
+      }
+    },
+    "GIMBAL/MDK-ARM/startup_stm32f427xx.s": {
+      "baseline": {
+        "lines": 441,
+        "sha256": "faa861f620b655241b8c63f061d931b53eaddb2fed7086d68c0bc9d6df599592",
+        "lf_sha256": "089df4f3df51e73e57692f1fe67c47f6a0413a3091c058a72f53011f53de0944"
+      },
+      "candidate": {
+        "lines": 441,
+        "sha256": "faa861f620b655241b8c63f061d931b53eaddb2fed7086d68c0bc9d6df599592",
+        "lf_sha256": "089df4f3df51e73e57692f1fe67c47f6a0413a3091c058a72f53011f53de0944"
+      }
+    },
+    "tests/controllers/gimbal_control_test.cpp": {
+      "baseline": {
+        "lines": 155,
+        "sha256": "d504abd44f01d5e5998a52a28067a8ae527424be6b6b785d18c0d47c57346a99",
+        "lf_sha256": "92e67c12d48d2c4a1985c929641177ac8e766df4c440814735d32d8d5cda1ecc"
+      },
+      "candidate": {
+        "lines": 155,
+        "sha256": "d504abd44f01d5e5998a52a28067a8ae527424be6b6b785d18c0d47c57346a99",
+        "lf_sha256": "92e67c12d48d2c4a1985c929641177ac8e766df4c440814735d32d8d5cda1ecc"
+      }
+    }
+  },
+  "source_equivalence": {
+    "normalized_declaration_block_equal": true,
+    "normalized_gimbal_header_after_declarations_equal": true,
+    "normalized_shooter_source_after_include_preamble_equal": true,
+    "gimbal_and_control_task_implementation_bytes_equal": true
+  },
+  "host": {
+    "baseline": {
+      "exits": {
+        "compile": 0,
+        "run": 0
+      },
+      "warning_codes": {
+        "C4459": 2
+      },
+      "errors": 0,
+      "trace_lines": 216,
+      "trace_sha256": "3cf9b7491d34bc508de11955900cc2a873ef901c22586a1452fbf16a9ed3d4ea",
+      "trace_scenarios": {
+        "no-input": 1,
+        "arming": 1,
+        "arming-to-manual": 50,
+        "manual-to-auto-clears-previous-request": 1,
+        "manual-takeover": 1,
+        "nonfinite-yaw-motor-speed-fallback": 1,
+        "feedback-recovers": 1,
+        "imu-age-200": 1,
+        "recover-after-stale-imu": 50,
+        "switch-disabled": 1,
+        "recover-after-disable": 50,
+        "public-stop": 1,
+        "recover-after-public-stop": 50,
+        "vision-acquisition-debounce": 1,
+        "vision-enter": 1,
+        "vision-stale-debounce": 1,
+        "vision-loss-grace-start": 1,
+        "vision-loss-grace-last": 1,
+        "vision-loss-grace-expired": 1
+      }
+    },
+    "candidate": {
+      "exits": {
+        "compile": 0,
+        "run": 0
+      },
+      "warning_codes": {
+        "C4459": 2
+      },
+      "errors": 0,
+      "trace_lines": 216,
+      "trace_sha256": "3cf9b7491d34bc508de11955900cc2a873ef901c22586a1452fbf16a9ed3d4ea",
+      "trace_scenarios": {
+        "no-input": 1,
+        "arming": 1,
+        "arming-to-manual": 50,
+        "manual-to-auto-clears-previous-request": 1,
+        "manual-takeover": 1,
+        "nonfinite-yaw-motor-speed-fallback": 1,
+        "feedback-recovers": 1,
+        "imu-age-200": 1,
+        "recover-after-stale-imu": 50,
+        "switch-disabled": 1,
+        "recover-after-disable": 50,
+        "public-stop": 1,
+        "recover-after-public-stop": 50,
+        "vision-acquisition-debounce": 1,
+        "vision-enter": 1,
+        "vision-stale-debounce": 1,
+        "vision-loss-grace-start": 1,
+        "vision-loss-grace-last": 1,
+        "vision-loss-grace-expired": 1
+      }
+    }
+  },
+  "gimbal_guard_rejected_mixed_snapshot": {
+    "exit": 1,
+    "output_directory_created": false
+  },
+  "layout": {
+    "baseline": {
+      "exits": {
+        "compile": 0,
+        "run": 0
+      },
+      "sizes_alignment_field_offsets": [
+        "GimbalMotionStatus size=12 align=4",
+        "GimbalMotionStatus.bigYawSpeed offset=0",
+        "GimbalMotionStatus.bigYawTargetSpeed offset=4",
+        "GimbalMotionStatus.timestamp offset=8",
+        "VisionTrackingBlockReason size=1 align=1",
+        "VisionTrackingStatus size=64 align=4",
+        "VisionTrackingStatus.vision offset=0",
+        "VisionTrackingStatus.yaw_error_rad offset=44",
+        "VisionTrackingStatus.pitch_error_rad offset=48",
+        "VisionTrackingStatus.state offset=52",
+        "VisionTrackingStatus.block_reason offset=53",
+        "VisionTrackingStatus.valid offset=54",
+        "VisionTrackingStatus.ready offset=55",
+        "VisionTrackingStatus.stable_elapsed_ms offset=56",
+        "VisionTrackingStatus.timestamp offset=60",
+        "GimbalCtrl size=3004 align=4",
+        "Sentry::Snapshot<GimbalMotionStatus> size=12 align=4",
+        "Sentry::Snapshot<VisionTrackingStatus> size=64 align=4"
+      ],
+      "gimbal_ctrl_msvc_member_layout": [
+        "size(3004):",
+        "\t+---",
+        " 0\t| Base base_",
+        "160\t| Yaw yaw_",
+        "708\t| Pitch pitch_",
+        "860\t| Roll roll_",
+        "1176\t| Manual manual_",
+        "1220\t| Vision vision_",
+        "1500\t| Tracking tracking_",
+        "1612\t| Dual dual_",
+        "1768\t| Tf tf_",
+        "2880\t| Blend blend_",
+        "2896\t| Sweep sentry_",
+        "2904\t| State state_",
+        "\t+---"
+      ]
+    },
+    "candidate": {
+      "exits": {
+        "compile": 0,
+        "run": 0
+      },
+      "sizes_alignment_field_offsets": [
+        "GimbalMotionStatus size=12 align=4",
+        "GimbalMotionStatus.bigYawSpeed offset=0",
+        "GimbalMotionStatus.bigYawTargetSpeed offset=4",
+        "GimbalMotionStatus.timestamp offset=8",
+        "VisionTrackingBlockReason size=1 align=1",
+        "VisionTrackingStatus size=64 align=4",
+        "VisionTrackingStatus.vision offset=0",
+        "VisionTrackingStatus.yaw_error_rad offset=44",
+        "VisionTrackingStatus.pitch_error_rad offset=48",
+        "VisionTrackingStatus.state offset=52",
+        "VisionTrackingStatus.block_reason offset=53",
+        "VisionTrackingStatus.valid offset=54",
+        "VisionTrackingStatus.ready offset=55",
+        "VisionTrackingStatus.stable_elapsed_ms offset=56",
+        "VisionTrackingStatus.timestamp offset=60",
+        "GimbalCtrl size=3004 align=4",
+        "Sentry::Snapshot<GimbalMotionStatus> size=12 align=4",
+        "Sentry::Snapshot<VisionTrackingStatus> size=64 align=4"
+      ],
+      "gimbal_ctrl_msvc_member_layout": [
+        "size(3004):",
+        "\t+---",
+        " 0\t| Base base_",
+        "160\t| Yaw yaw_",
+        "708\t| Pitch pitch_",
+        "860\t| Roll roll_",
+        "1176\t| Manual manual_",
+        "1220\t| Vision vision_",
+        "1500\t| Tracking tracking_",
+        "1612\t| Dual dual_",
+        "1768\t| Tf tf_",
+        "2880\t| Blend blend_",
+        "2896\t| Sweep sentry_",
+        "2904\t| State state_",
+        "\t+---"
+      ]
+    }
+  },
+  "layout_probe": [
+    "#include \"RtosTask/gimbal_control.hpp\"",
+    "#include <cstddef>",
+    "#include <cstdio>",
+    "using App::Onmi::GimbalMotionStatus;",
+    "using App::Onmi::VisionTrackingStatus;",
+    "using App::Onmi::VisionTrackingBlockReason;",
+    "#define TYPE(T) std::printf(\"%s size=%zu align=%zu\\n\", #T, sizeof(T), alignof(T))",
+    "#define FIELD(T, M) std::printf(\"%s.%s offset=%zu\\n\", #T, #M, offsetof(T, M))",
+    "int main()",
+    "{",
+    "    TYPE(GimbalMotionStatus);",
+    "    FIELD(GimbalMotionStatus, bigYawSpeed);",
+    "    FIELD(GimbalMotionStatus, bigYawTargetSpeed);",
+    "    FIELD(GimbalMotionStatus, timestamp);",
+    "    TYPE(VisionTrackingBlockReason);",
+    "    TYPE(VisionTrackingStatus);",
+    "    FIELD(VisionTrackingStatus, vision);",
+    "    FIELD(VisionTrackingStatus, yaw_error_rad);",
+    "    FIELD(VisionTrackingStatus, pitch_error_rad);",
+    "    FIELD(VisionTrackingStatus, state);",
+    "    FIELD(VisionTrackingStatus, block_reason);",
+    "    FIELD(VisionTrackingStatus, valid);",
+    "    FIELD(VisionTrackingStatus, ready);",
+    "    FIELD(VisionTrackingStatus, stable_elapsed_ms);",
+    "    FIELD(VisionTrackingStatus, timestamp);",
+    "    TYPE(GimbalCtrl);",
+    "    TYPE(Sentry::Snapshot<GimbalMotionStatus>);",
+    "    TYPE(Sentry::Snapshot<VisionTrackingStatus>);",
+    "}"
+  ],
+  "keil": {
+    "baseline": {
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "resources": {
+        "Code": 173704,
+        "RO": 3492,
+        "RW": 536,
+        "ZI": 61120
+      },
+      "hex_sha256": "ab415ea5abb21978acf35188ab47c49fc5f729a14ec207c6ef4f513b332c98e2",
+      "linked_data": {
+        "App::Onmi::gimbalMotionStatus": {
+          "address": "0x2000245c",
+          "bytes": 12,
+          "object_section": "control_task.o(.bss._ZN3App4Onmi18gimbalMotionStatusE)"
+        },
+        "App::Onmi::visionTrackingStatus": {
+          "address": "0x20000128",
+          "bytes": 64,
+          "object_section": "control_task.o(.data._ZN3App4Onmi20visionTrackingStatusE)"
+        },
+        "gimbal": {
+          "address": "0x20002a28",
+          "bytes": 3004,
+          "object_section": "control_task.o(.bss.gimbal)"
+        }
+      },
+      "status_references": [
+        "gimbal_control.o(.text._ZN10GimbalCtrl15publish_controlEb) refers to control_task.o(.bss._ZN3App4Onmi18gimbalMotionStatusE) for App::Onmi::gimbalMotionStatus",
+        "gimbal_control.o(.text._ZN10GimbalCtrl30publish_vision_tracking_statusEbj) refers to control_task.o(.data._ZN3App4Onmi20visionTrackingStatusE) for App::Onmi::visionTrackingStatus",
+        "shooter_control.o(.text._ZN11ShooterCtrl10readInputsEv) refers to control_task.o(.data._ZN3App4Onmi20visionTrackingStatusE) for App::Onmi::visionTrackingStatus",
+        "shooter_control.o(.text._ZN11ShooterCtrl21update_base_fire_gateEj) refers to control_task.o(.bss._ZN3App4Onmi18gimbalMotionStatusE) for App::Onmi::gimbalMotionStatus"
+      ],
+      "static_stack": {
+        "control_task": {
+          "code_bytes": 90,
+          "frame_bytes": 24,
+          "max_depth_bytes": 2012,
+          "unknown_stack_size": true
+        },
+        "GimbalCtrl::Update()": {
+          "code_bytes": 2122,
+          "frame_bytes": 776,
+          "max_depth_bytes": 1988,
+          "unknown_stack_size": true
+        },
+        "ShooterCtrl::Update()": {
+          "code_bytes": 1448,
+          "frame_bytes": 672,
+          "max_depth_bytes": 1208,
+          "unknown_stack_size": false
+        },
+        "GimbalCtrl::update_mode_transition(OnmiGimbalMode, OnmiGimbalMode, bool, unsigned int)": {
+          "code_bytes": 294,
+          "frame_bytes": 40,
+          "max_depth_bytes": 324,
+          "unknown_stack_size": false
+        }
+      }
+    },
+    "candidate": {
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "resources": {
+        "Code": 173704,
+        "RO": 3492,
+        "RW": 536,
+        "ZI": 61120
+      },
+      "hex_sha256": "ab415ea5abb21978acf35188ab47c49fc5f729a14ec207c6ef4f513b332c98e2",
+      "linked_data": {
+        "App::Onmi::gimbalMotionStatus": {
+          "address": "0x2000245c",
+          "bytes": 12,
+          "object_section": "control_task.o(.bss._ZN3App4Onmi18gimbalMotionStatusE)"
+        },
+        "App::Onmi::visionTrackingStatus": {
+          "address": "0x20000128",
+          "bytes": 64,
+          "object_section": "control_task.o(.data._ZN3App4Onmi20visionTrackingStatusE)"
+        },
+        "gimbal": {
+          "address": "0x20002a28",
+          "bytes": 3004,
+          "object_section": "control_task.o(.bss.gimbal)"
+        }
+      },
+      "status_references": [
+        "gimbal_control.o(.text._ZN10GimbalCtrl15publish_controlEb) refers to control_task.o(.bss._ZN3App4Onmi18gimbalMotionStatusE) for App::Onmi::gimbalMotionStatus",
+        "gimbal_control.o(.text._ZN10GimbalCtrl30publish_vision_tracking_statusEbj) refers to control_task.o(.data._ZN3App4Onmi20visionTrackingStatusE) for App::Onmi::visionTrackingStatus",
+        "shooter_control.o(.text._ZN11ShooterCtrl10readInputsEv) refers to control_task.o(.data._ZN3App4Onmi20visionTrackingStatusE) for App::Onmi::visionTrackingStatus",
+        "shooter_control.o(.text._ZN11ShooterCtrl21update_base_fire_gateEj) refers to control_task.o(.bss._ZN3App4Onmi18gimbalMotionStatusE) for App::Onmi::gimbalMotionStatus"
+      ],
+      "static_stack": {
+        "control_task": {
+          "code_bytes": 90,
+          "frame_bytes": 24,
+          "max_depth_bytes": 2012,
+          "unknown_stack_size": true
+        },
+        "GimbalCtrl::Update()": {
+          "code_bytes": 2122,
+          "frame_bytes": 776,
+          "max_depth_bytes": 1988,
+          "unknown_stack_size": true
+        },
+        "ShooterCtrl::Update()": {
+          "code_bytes": 1448,
+          "frame_bytes": 672,
+          "max_depth_bytes": 1208,
+          "unknown_stack_size": false
+        },
+        "GimbalCtrl::update_mode_transition(OnmiGimbalMode, OnmiGimbalMode, bool, unsigned int)": {
+          "code_bytes": 294,
+          "frame_bytes": 40,
+          "max_depth_bytes": 324,
+          "unknown_stack_size": false
+        }
+      }
+    }
+  },
+  "keil_command_flags": "-r Hero_gimbal.uvprojx -t Hero_gimbal -j0 -o LOG",
+  "main_workspace": {
+    "head": "65f6ffcc49e67e5cc21c6ed8b9b935033675103c",
+    "branch": "codex/sentry-maintainability-refactor",
+    "index_sha256": "cc95826053cbfbccef8a25bdadd3c59b95d83b958c5fdaef6dbe597f15cb53fe",
+    "tracked": 1960,
+    "untracked": 9,
+    "ignored_build_artifacts_checked": 4,
+    "missing_tracked": 549,
+    "modified_tracked": 14,
+    "all_snapshot_entries_equal": true
+  }
+}

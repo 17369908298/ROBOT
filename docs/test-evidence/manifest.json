@@ -1,0 +1,454 @@
+{
+  "baseline_head": "56b05af5f619fec9e92d00defb414a8cf76b13db",
+  "control_checks_compile": {
+    "errors": 0,
+    "exit": 0,
+    "warnings": 0
+  },
+  "date_local": "2026-12-03 Asia/Shanghai",
+  "evidence": {
+    "board-link": {
+      "lines": 31,
+      "path": "board-link.txt",
+      "sha256": "ceb76a30b538356022b074cad04a28926b78c49ab70ab87197dce755bfd9b2c7"
+    },
+    "chassis-command-default": {
+      "lines": 49,
+      "path": "chassis-command-default.txt",
+      "sha256": "e1f255906eaf621e62297775899110d3e9fdc01891ad71fbd85bff5a51bf18c6"
+    },
+    "chassis-command-reset": {
+      "lines": 49,
+      "path": "chassis-command-reset.txt",
+      "sha256": "5e6f8e6233a780cd4430ac08de79695ae20b545e6613d88515a8dc98d10a43c6"
+    },
+    "chassis-control-default": {
+      "lines": 56,
+      "path": "chassis-control-default.txt",
+      "sha256": "928da30d1ccb278d6ca2b02828d30966634dbbf5b64c0ed4b4c6c746ef67f3e5"
+    },
+    "chassis-control-official": {
+      "lines": 64,
+      "path": "chassis-control-official.txt",
+      "sha256": "e3256a8b0059a678205877ae82f23a594d5af66ffa31fb0b0856f029e1733ccc"
+    },
+    "diagnostics": {
+      "lines": 85,
+      "path": "diagnostics.txt",
+      "sha256": "598eedcf98caf1881a025aa131864c742cc6be33d875524718f0890e39f1c4f8"
+    },
+    "gimbal-control": {
+      "lines": 216,
+      "path": "gimbal-control.txt",
+      "sha256": "992b91fd79dd34d2fab066bc847c153b4a31f58f38ff7f7953326249ba647eea"
+    },
+    "keil-builds": {
+      "lines": 405,
+      "path": "keil-builds.txt",
+      "sha256": "2a95f1c91d7ff8e0bf60956d9edab7f3bf02180ad99a067f2535540d62ee3671"
+    },
+    "vofa": {
+      "lines": 12,
+      "path": "vofa.txt",
+      "sha256": "1be16d50d02d694144cbbacc73e00946a00e1c593c189bdcf35f4f55404bc081"
+    },
+    "release-builds": {
+      "path": "release-builds.txt",
+      "sha256": "57f3deb765c5ec877c32bd93d29e399e393b754ff77b78c82943f719e7490b10",
+      "lines": 247
+    },
+    "release-verification": {
+      "path": "release-verification.json",
+      "sha256": "067a1b74d57b5e307687dacad82844109ba760a5c23f025182e6948d987ec480",
+      "lines": 206
+    },
+    "b1-motion": {
+      "path": "b1-motion.json",
+      "sha256": "a2869e8b083e0e82f41e360c42c605f3190ca5b3191e718b802da46ea8684d3b",
+      "lines": 584,
+      "baseline_commit": "e1dbbad5a6f83482b299ca9363c0238ee19707b7",
+      "scope": "B1 only; original sources_final and prior results remain historical."
+    },
+    "b7-status": {
+      "path": "b7-status.json",
+      "sha256": "0df86055a868c6cb4cf4d36e3f7f01dc4775e9b55907950cbf025a34561a61ad",
+      "lines": 491,
+      "baseline_commit": "65f6ffcc49e67e5cc21c6ed8b9b935033675103c",
+      "scope": "B7; prior evidence remains historical."
+    },
+    "b2-reference": {
+      "path": "b2-reference.json",
+      "sha256": "a030ac96ba197fdeac939f6f8cb3bf888337139cfd19f60a184cb18fe3f8b9fc",
+      "lines": 582,
+      "baseline_commit": "8c66280a09d1fa99fd7302f683a3ce35f7b29c66",
+      "scope": "B2; prior evidence remains historical."
+    },
+    "b3-loops": {
+      "path": "b3-loops.json",
+      "sha256": "a03ef9dbd45b321d3cb8e903a1d65379e32ac28c49eb95532eff31ae6490af7a",
+      "lines": 986,
+      "baseline_commit": "f2214188b9371909531f65dd2fcfe57f27c19da5",
+      "scope": "B3; prior evidence remains historical."
+    }
+  },
+  "host_runs": {
+    "CHASSIS-board-link": {
+      "compile_exit": 0,
+      "raw_run_sha256": "ae54121d811c6a02c7a43f79b6b532aff9d44cf286f11847afd5cad1c9661a0a",
+      "run_exit": 0,
+      "warnings": 16
+    },
+    "GIMBAL-board-link": {
+      "compile_exit": 0,
+      "raw_run_sha256": "aeb57228f141e1e18b0118829baa63706548ec709d6fe9596ba2055f9986888e",
+      "run_exit": 0,
+      "warnings": 2
+    },
+    "chassis-command-default": {
+      "compile_exit": 0,
+      "prior_batch_baseline_equals_final": true,
+      "raw_run_sha256": "90873de51f903f17457a52db506a26bc06e4db5d1e214f0ff0651c932a4111c1",
+      "run_exit": 0,
+      "warnings": 1
+    },
+    "chassis-command-reset": {
+      "compile_exit": 0,
+      "prior_batch_baseline_equals_final": true,
+      "raw_run_sha256": "9e84a40c9ec154940ba081090dcc087a37c5bf2110bda70018f75fb4510d5e6a",
+      "run_exit": 0,
+      "warnings": 1
+    },
+    "chassis-control-default": {
+      "baseline_equals_final": true,
+      "baseline_raw_run_sha256": "2842fb55d3f70a01bb5f6e5519020ecea93b84f325184153c5ebcef7ab8e0aa7",
+      "compile_exit": 0,
+      "raw_run_sha256": "2842fb55d3f70a01bb5f6e5519020ecea93b84f325184153c5ebcef7ab8e0aa7",
+      "run_exit": 0,
+      "warnings": 3
+    },
+    "chassis-control-official": {
+      "baseline_equals_final": true,
+      "baseline_raw_run_sha256": "ce7e594e90a9caa362fdd5cffeaa056a40ec41ca8e324909d4953f05b1c3f2ce",
+      "compile_exit": 0,
+      "raw_run_sha256": "ce7e594e90a9caa362fdd5cffeaa056a40ec41ca8e324909d4953f05b1c3f2ce",
+      "run_exit": 0,
+      "warnings": 3
+    },
+    "gimbal-control": {
+      "baseline_equals_final": true,
+      "baseline_raw_run_sha256": "3cf9b7491d34bc508de11955900cc2a873ef901c22586a1452fbf16a9ed3d4ea",
+      "compile_exit": 0,
+      "raw_run_sha256": "3cf9b7491d34bc508de11955900cc2a873ef901c22586a1452fbf16a9ed3d4ea",
+      "run_exit": 0,
+      "warnings": 2
+    },
+    "vofa": {
+      "compile_exit": 0,
+      "prior_batch_baseline_equals_final": true,
+      "raw_run_sha256": "7d1a1ddefa78f824c8fa20192a60e4f997beeb3c06de17f090698699b35bcfc5",
+      "run_exit": 0,
+      "warnings": 0
+    }
+  },
+  "keil_rebuilds": {
+    "Board_C_F407-after": {
+      "code_ro_rw_zi_bytes": [
+        120220,
+        2520,
+        252,
+        39380
+      ],
+      "errors": 0,
+      "exit": 0,
+      "hex_sha256": "2cb9a310638a48f4af22003eb1bbe883954dfeaca011f93495a7821b0c1cbce8",
+      "warnings": 0
+    },
+    "Board_C_F407-before": {
+      "code_ro_rw_zi_bytes": [
+        120196,
+        2520,
+        252,
+        39380
+      ],
+      "errors": 0,
+      "exit": 0,
+      "hex_sha256": "e5743e06e72755734550167ce096d8057c15425c1c02639d6eb6be3e68f84166",
+      "warnings": 0
+    },
+    "Board_C_F407-official": {
+      "code_ro_rw_zi_bytes": [
+        120220,
+        2520,
+        252,
+        39380
+      ],
+      "errors": 0,
+      "exit": 0,
+      "hex_sha256": "256dc19149f6bd088289c04cce529d352b92ecc6380fe1aba9142194b7965e8c",
+      "warnings": 0
+    },
+    "Hero_gimbal-after": {
+      "code_ro_rw_zi_bytes": [
+        173704,
+        3492,
+        536,
+        61120
+      ],
+      "errors": 0,
+      "exit": 0,
+      "hex_sha256": "ab415ea5abb21978acf35188ab47c49fc5f729a14ec207c6ef4f513b332c98e2",
+      "warnings": 0
+    },
+    "Hero_gimbal-before": {
+      "code_ro_rw_zi_bytes": [
+        173648,
+        3492,
+        536,
+        61120
+      ],
+      "errors": 0,
+      "exit": 0,
+      "hex_sha256": "6f36f6789501ecfefa0e9c2e76d645472c2630ea86260b3862dc9257d4f2d540",
+      "warnings": 0
+    }
+  },
+  "linker_static_stack": {
+    "Board_C_F407-after": {
+      "ChassisCtrl::Update()": {
+        "depth_has_unknown": true,
+        "frame_bytes": 408,
+        "known_depth_bytes": 1192
+      },
+      "ChassisCtrl::read_wheel_feedback": {
+        "depth_has_unknown": false,
+        "frame_bytes": 104,
+        "known_depth_bytes": 216
+      },
+      "control_task": {
+        "depth_has_unknown": true,
+        "frame_bytes": 32,
+        "known_depth_bytes": 1224
+      }
+    },
+    "Board_C_F407-before": {
+      "ChassisCtrl::Update()": {
+        "depth_has_unknown": true,
+        "frame_bytes": 408,
+        "known_depth_bytes": 1192
+      },
+      "control_task": {
+        "depth_has_unknown": true,
+        "frame_bytes": 32,
+        "known_depth_bytes": 1224
+      }
+    },
+    "Board_C_F407-official": {
+      "ChassisCtrl::Update()": {
+        "depth_has_unknown": true,
+        "frame_bytes": 408,
+        "known_depth_bytes": 1192
+      },
+      "control_task": {
+        "depth_has_unknown": true,
+        "frame_bytes": 32,
+        "known_depth_bytes": 1224
+      }
+    },
+    "Hero_gimbal-after": {
+      "GimbalCtrl::Update()": {
+        "depth_has_unknown": true,
+        "frame_bytes": 776,
+        "known_depth_bytes": 1988
+      },
+      "GimbalCtrl::update_mode_transition": {
+        "depth_has_unknown": false,
+        "frame_bytes": 40,
+        "known_depth_bytes": 324
+      },
+      "control_task": {
+        "depth_has_unknown": true,
+        "frame_bytes": 24,
+        "known_depth_bytes": 2012
+      }
+    },
+    "Hero_gimbal-before": {
+      "GimbalCtrl::Update()": {
+        "depth_has_unknown": true,
+        "frame_bytes": 792,
+        "known_depth_bytes": 2004
+      },
+      "control_task": {
+        "depth_has_unknown": true,
+        "frame_bytes": 24,
+        "known_depth_bytes": 2028
+      }
+    }
+  },
+  "sources_before": {
+    "CHASSIS/RtosTask/chassis_command.cpp": {
+      "lf_sha256": "261911656044d3364090b19e210dd9ceaa37eb8d47848bb9fb28c1e3c3c90068",
+      "worktree_sha256": "f90324c4eb6180e5d490cdf753bae558f15f807a62566e96c6aaaade4c30031e"
+    },
+    "CHASSIS/RtosTask/chassis_command.hpp": {
+      "lf_sha256": "52f08ae57abbd925a0e00ba396bb19d4c4d4c2503dc775441dc35f94110f8796",
+      "worktree_sha256": "89e369c77ea4a985722c54d5b48d3f47c97d631116e0fd56d92a54dfd899cdd0"
+    },
+    "CHASSIS/RtosTask/chassis_control.cpp": {
+      "lf_sha256": "366edf68a642651813a796ce67f6fe8a3423169b41c82ca5ad2c9b5238001c48",
+      "worktree_sha256": "67e45a82974d7a9c4e28d4ee200528c7e0447bdd303b3909b4377e36f1564cf2"
+    },
+    "CHASSIS/RtosTask/chassis_control.hpp": {
+      "lf_sha256": "bed84ad16fa91009df398df320f97e3d1e864bd33763db7894214ae81603d9b4",
+      "worktree_sha256": "9f6b4b76f2cbb971904bfed844bceb159f27485d695bf350539513bbce7afe47"
+    },
+    "GIMBAL/RtosTask/control_task.cpp": {
+      "lf_sha256": "c7c4959e037736a9d4159959ec5244336f41ac97746c47505dbf70857510698a",
+      "worktree_sha256": "c7c4959e037736a9d4159959ec5244336f41ac97746c47505dbf70857510698a"
+    },
+    "GIMBAL/RtosTask/gimbal_control.cpp": {
+      "lf_sha256": "b1372144836855200c0aa0345b89499eafdd86e02ba1f922be3150771abeba2f",
+      "worktree_sha256": "6138fa3dd7ea3e0e699fda44f1b960004a5ed245f1f2322deda71ab558410ad9"
+    },
+    "GIMBAL/RtosTask/gimbal_control.hpp": {
+      "lf_sha256": "7b17b61d63ae63931f01de5dab892d106158c7cfa9ddb6c62b0b7cd1e2521044",
+      "worktree_sha256": "aae8e306a0529f729860815fbc69367dc8005d39fc5fa3889e7f5c601f08a397"
+    }
+  },
+  "sources_final": {
+    "CHASSIS/MDK-ARM/startup_stm32f407xx.s": {
+      "lf_sha256": "3930e31b86698133eb931a669946efce8c052567697cd6f95c0792fd3841ac8b",
+      "worktree_sha256": "77b28afaa17d3bd31b983055dcffc57ba475945eb499a453876e2762dac1d6ba"
+    },
+    "CHASSIS/RtosTask/chassis_command.cpp": {
+      "lf_sha256": "00ca2f0170ee088c7f8daa09c0d99ff92774c1995efca5c62885243b4712f883",
+      "worktree_sha256": "5b51e75e0f6b56b1234d43ad786655416fc85947dc43d1161578509bfad61e7f"
+    },
+    "CHASSIS/RtosTask/chassis_command.hpp": {
+      "lf_sha256": "9a9513872b213554c7b1a6871a3b4335ffc374022ff472e71753d8fde4bcd850",
+      "worktree_sha256": "dc20b75ab56eacfc91214e1d8b485457a5da5da4605537dcf4d9d54da613873e"
+    },
+    "CHASSIS/RtosTask/chassis_config.hpp": {
+      "lf_sha256": "0ca4ae4d2f572583cd7cd8024f8e535518548e2340b019ba2b19e407794d4338",
+      "worktree_sha256": "bc632285af5d9cb45fbe557f198c844c00ebf15e82f0fd337cad2b4066f1201a"
+    },
+    "CHASSIS/RtosTask/chassis_control.cpp": {
+      "lf_sha256": "60f24de264705c6343d27ed5d9fd8fc3c62016717d964e8501b0a3ea33a1ba58",
+      "worktree_sha256": "c1b76869b29bcfa8f1a4e902f35c540897ff44c661414cc9f109f1b865abb055"
+    },
+    "CHASSIS/RtosTask/chassis_control.hpp": {
+      "lf_sha256": "6b5762e9aeaf510bc66584ec77dca55bf8d1381c7e4533991a4fb02a58eb1227",
+      "worktree_sha256": "a469359bea8dec4e8bb49d04645e4def6677aa95f96aa6dd58884d5d1408f635"
+    },
+    "CHASSIS/communication/robot_data.hpp": {
+      "lf_sha256": "b511ecaefce258999143fa79f2bb71c0ace4dd819849759bd86ada602ad272c7",
+      "worktree_sha256": "b45267f17315161b486dbc2370d1d2247d5e5774193158eafda06b5740cec2bb"
+    },
+    "GIMBAL/MDK-ARM/startup_stm32f427xx.s": {
+      "lf_sha256": "089df4f3df51e73e57692f1fe67c47f6a0413a3091c058a72f53011f53de0944",
+      "worktree_sha256": "faa861f620b655241b8c63f061d931b53eaddb2fed7086d68c0bc9d6df599592"
+    },
+    "GIMBAL/RtosTask/control_task.cpp": {
+      "lf_sha256": "123a76a1745b08adf4417636cc7b4f4ceee89def73ea8df538dbc723ac81d7f1",
+      "worktree_sha256": "123a76a1745b08adf4417636cc7b4f4ceee89def73ea8df538dbc723ac81d7f1"
+    },
+    "GIMBAL/RtosTask/gimbal_config.hpp": {
+      "lf_sha256": "48d6150b0a1935f60af9267b5103b0f10d6a334f6d4b6d776c540786b989b046",
+      "worktree_sha256": "48d6150b0a1935f60af9267b5103b0f10d6a334f6d4b6d776c540786b989b046"
+    },
+    "GIMBAL/RtosTask/gimbal_control.cpp": {
+      "lf_sha256": "cf94d081e86d41623411981011640cb6e305dc999fa98e697411249d36b33fc2",
+      "worktree_sha256": "2a6d976d93d9f39d668f4a9bd64ded8d31270c36d512f5aa93c55f8f61ee2b97"
+    },
+    "GIMBAL/RtosTask/gimbal_control.hpp": {
+      "lf_sha256": "0b15de13c05bd93bdf35885d5887f10e05e0e5662d8d0498c7a5db6d5c44bb28",
+      "worktree_sha256": "5f59f481153304098bd348735fc436ea6f83e329d8a98986d107ed68b2244a62"
+    },
+    "GIMBAL/communication/robot_data.hpp": {
+      "lf_sha256": "2f539c12641a00a5aae67f624f865a952870d847e87abcf4739cf15177d5fec0",
+      "worktree_sha256": "871418e6b59a549f0f88862888f305066d88bb03a73fc904fdaf6bea084e23c9"
+    },
+    "shared/board_wire.hpp": {
+      "lf_sha256": "d3a5edc1f040580054278347d6da888b0e5ecf680475b3265bd59a389982f1ed",
+      "worktree_sha256": "4d31938d1a18105e923eb4cda625665cd18fca85d7b4c7edecd664c1ec67bdee"
+    },
+    "shared/boards_communication.cpp": {
+      "lf_sha256": "be801d31aa1775439e463767b8e83557367165360057e0975a4ff810f7fd5de6",
+      "worktree_sha256": "c62eede2ae9debe17bbfc61e51d1e1da92475a78722d84a5a8182c5c4ae1df0f"
+    },
+    "shared/sentry_fsm.hpp": {
+      "lf_sha256": "a4fd90aa2ba55308ca2b091014f53ed705aaf1f024d3ef28d3d2b712f4464799",
+      "worktree_sha256": "a4fd90aa2ba55308ca2b091014f53ed705aaf1f024d3ef28d3d2b712f4464799"
+    },
+    "tests/board_link/board_link_test.cpp": {
+      "lf_sha256": "fd034ac2567c65db077f2ce46f75c62e80ab9ba8f850ff1da39bb86a557a545c",
+      "worktree_sha256": "fd034ac2567c65db077f2ce46f75c62e80ab9ba8f850ff1da39bb86a557a545c"
+    },
+    "tests/board_link/host_hal.hpp": {
+      "lf_sha256": "0ce9a56e9c3a41cf9936d85f9572d1494bd89046af64492a2ce6544269aa148f",
+      "worktree_sha256": "0ce9a56e9c3a41cf9936d85f9572d1494bd89046af64492a2ce6544269aa148f"
+    },
+    "tests/board_link/wire_vectors.txt": {
+      "lf_sha256": "f939aa93fa81961c5cbc0f4fe5fbf76ce971558c890e78519539cbf67433a00b",
+      "worktree_sha256": "f939aa93fa81961c5cbc0f4fe5fbf76ce971558c890e78519539cbf67433a00b"
+    },
+    "tests/chassis_command/chassis_command_test.cpp": {
+      "lf_sha256": "9edc169eb2ac7f2d5eb8ccf7f0da8563ed8717251432bd654aa9d45d8a16010d",
+      "worktree_sha256": "9edc169eb2ac7f2d5eb8ccf7f0da8563ed8717251432bd654aa9d45d8a16010d"
+    },
+    "tests/chassis_command/main.h": {
+      "lf_sha256": "b5f3b9f96fce39806bf818ba0fed39480742a8fe966125808ed1c8849cea0248",
+      "worktree_sha256": "b5f3b9f96fce39806bf818ba0fed39480742a8fe966125808ed1c8849cea0248"
+    },
+    "tests/control_checks.cpp": {
+      "lf_sha256": "efe904002812cdd52126d454d653af42729b32868f875514874eec3a1ca0dd63",
+      "worktree_sha256": "98e340548a6382ea828d147b8d2851bff28247b9bde85f1179f6194fca31c764"
+    },
+    "tests/controllers/chassis_control_test.cpp": {
+      "lf_sha256": "23f5e0d86001f9ac3fb9ad4f5b83be04592e3ed1ecf8b2758517ac2e3d097c2f",
+      "worktree_sha256": "23f5e0d86001f9ac3fb9ad4f5b83be04592e3ed1ecf8b2758517ac2e3d097c2f"
+    },
+    "tests/controllers/gimbal_control_test.cpp": {
+      "lf_sha256": "92e67c12d48d2c4a1985c929641177ac8e766df4c440814735d32d8d5cda1ecc",
+      "worktree_sha256": "92e67c12d48d2c4a1985c929641177ac8e766df4c440814735d32d8d5cda1ecc"
+    },
+    "tests/controllers/host_control.hpp": {
+      "lf_sha256": "4666ee7c54665846470e56208a760c3e1dc0ae447d0c2f9e48831dd028678ebd",
+      "worktree_sha256": "4666ee7c54665846470e56208a760c3e1dc0ae447d0c2f9e48831dd028678ebd"
+    },
+    "tests/vofa/control_task_vofa.cpp": {
+      "lf_sha256": "aa3eee4be57a855de52347b37fadaa31a88e22d2cff17121e99cd546d4eacd7e",
+      "worktree_sha256": "aa3eee4be57a855de52347b37fadaa31a88e22d2cff17121e99cd546d4eacd7e"
+    },
+    "tests/vofa/vofa_stubs.hpp": {
+      "lf_sha256": "2d5903242e1803dc741181ae3c30ccfed0bda14cf89492a1575dcc6d335ce54a",
+      "worktree_sha256": "2d5903242e1803dc741181ae3c30ccfed0bda14cf89492a1575dcc6d335ce54a"
+    },
+    "tools/check_board_link.ps1": {
+      "lf_sha256": "5b472b95edb23e37d0e303eb19529ee2bcdd0a700da8c250fe0bdb0bb1c75b79",
+      "worktree_sha256": "5b472b95edb23e37d0e303eb19529ee2bcdd0a700da8c250fe0bdb0bb1c75b79"
+    },
+    "tools/check_chassis_command.ps1": {
+      "lf_sha256": "c98f9a32be1a4d3fb2f86fc0ae975c4c9e568c1497bc2691bca41f808e2ec3b4",
+      "worktree_sha256": "c98f9a32be1a4d3fb2f86fc0ae975c4c9e568c1497bc2691bca41f808e2ec3b4"
+    },
+    "tools/check_controller.ps1": {
+      "lf_sha256": "8ef0342ffb995dbe8bf505e5ca0fd726c2e3e04c586d2f6b97f3aee3ab7bfaec",
+      "worktree_sha256": "8ef0342ffb995dbe8bf505e5ca0fd726c2e3e04c586d2f6b97f3aee3ab7bfaec"
+    },
+    "tools/check_vofa.ps1": {
+      "lf_sha256": "969f9c62d77821d56dd479e0efe92c26e63126fbdc416366d4a27e57d0e088bd",
+      "worktree_sha256": "969f9c62d77821d56dd479e0efe92c26e63126fbdc416366d4a27e57d0e088bd"
+    }
+  },
+  "temporary_formal_config": {
+    "lf_sha256": "0f58185d24b2e2cccd601913470d4d2aec94263bedd9c8ce6e255c1fa3ba5afa",
+    "worktree_sha256": "8bcfc97537a829dd582e32a259d8a52192874a3c5f819c24a35b887d07e513d8"
+  },
+  "text_encoding": "UTF-8 without BOM, LF",
+  "tools": {
+    "arm_compiler": "6.21",
+    "keil_mdk": "5.39",
+    "msvc_x64": "19.44.35217",
+    "stm32f4xx_dfp": "2.13.0"
+  }
+}

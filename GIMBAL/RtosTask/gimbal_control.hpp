@@ -2,6 +2,7 @@
 #include "user/core/Alg/Omni/dual_yaw_control.hpp"
 #include "user/core/Alg/Omni/fsm.hpp"
 #include "user/core/Alg/Omni/time_pid.hpp"
+#include "user/core/Alg/Omni/lag_position_control.hpp"
 #include "user/core/Alg/Omni/roll_control.hpp"
 #include "user/core/Alg/Omni/torque_current_converter.hpp"
 #include "user/core/Alg/Omni/speed_planner.hpp"
@@ -10,47 +11,11 @@
 #include "user/core/Alg/Omni/position_tracking_gate.hpp"
 #include "RtosTask/robot_config.hpp"
 #include "communication/robot_data.hpp"
+#include "communication/control_status.hpp"
 #include "feeder_fsm/transform_fsm.hpp"
 #include "user/core/Alg/Omni/control_math.hpp"
 #include <cstdint>
 #include <cmath>
-
-namespace App::Onmi
-{
-
-/** @brief 发布给底盘的云台转速和目标转速。 */
-struct GimbalMotionStatus
-{
-    float bigYawSpeed{}, bigYawTargetSpeed{};
-    std::uint32_t timestamp{};
-};
-
-extern Sentry::Snapshot<GimbalMotionStatus> gimbalMotionStatus;
-
-enum class VisionTrackingBlockReason : std::uint8_t
-{
-    NONE = 0U,
-    INACTIVE,
-    INVALID_INPUT,
-    TRANSITION,
-    POSITION_ERROR,
-    CONFIRMING,
-};
-
-/** @brief 位置门控与其实际使用的视觉帧，供同周期发射控制读取。 */
-struct VisionTrackingStatus
-{
-    App::Vision::VisionControlRequest vision{};
-    float yaw_error_rad{}, pitch_error_rad{};
-    ALG::Omni::PositionTrackingGate::State state{ALG::Omni::PositionTrackingGate::State::BLOCKED};
-    VisionTrackingBlockReason block_reason{VisionTrackingBlockReason::INACTIVE};
-    bool valid{}, ready{};
-    std::uint32_t stable_elapsed_ms{}, timestamp{};
-};
-
-extern Sentry::Snapshot<VisionTrackingStatus> visionTrackingStatus;
-
-} // namespace App::Onmi
 
 namespace cfg = AppConfig::OnmiGimbal;
 
@@ -124,6 +89,8 @@ class GimbalCtrl
     Inputs readInputs();
     /** @brief 更新反馈健康状态，并仅在数据有效时刷新轴角度。 */
     void updateFeedback(const Inputs &in);
+    void update_mode_transition(OnmiGimbalMode current_mode, OnmiGimbalMode previous_mode,
+                                bool mode_switched, std::uint32_t now_ms);
     enum class VisionBigYawState : std::uint8_t
     {
         ACQUIRE = 0U,
@@ -294,6 +261,13 @@ class GimbalCtrl
     struct Tf
     {
         TransformAxis base{};
+        struct BaseLag
+        {
+            ALG::Omni::LagPositionControl controller{};
+            bool selected{};       // 本轮变形锁存的算法选择。
+            float applied_kp{};    // 本轮姿态控制实际使用的角度环比例增益（1/s）。
+            float applied_mit_kd{}; // 当前姿态控制命令的驱动速度阻尼系数。
+        } base_lag{};
         float base_planned_rad{};
         float roll_ref_rad{cfg::gimbal.roll.reference.transform_rad};
         struct Sync
@@ -329,7 +303,6 @@ class GimbalCtrl
         App::Onmi::GimbalModeRequest request{};
         ALG::Omni::FSM<OnmiGimbalMode> fsm{};
         bool navigation_selected{};
-        std::uint16_t pose_stable_count{};
         bool stopped{true};
         bool remote_online{}, main_imu_online{}, base_imu_online{}, motors_ready{}, fb_stale{};
         std::uint8_t s1{}, s2{};
@@ -389,7 +362,7 @@ class GimbalCtrl
     void update_mode_switch_blend(std::uint32_t now_ms);
     void set_roll_mode_ref(OnmiGimbalMode mode);
     void update_tf_fsm(bool tf_requested, bool normal_recovery_requested, bool pose_ready);
-    void publish_motion_gate(bool pose_ready);
+    void publish_motion_gate();
     bool update_tf_control(const Sentry::MotorFeedback &yaw_fb,
                            const Sentry::MotorFeedback &pitch_fb);
     bool capture_tf_refs();
@@ -400,6 +373,8 @@ class GimbalCtrl
     bool normal_roll_ref_reached() const;
     void reset_tf_ctrls();
     void update_tf_tuning();
+    bool update_tf_base_lag_config();
+    void reset_tf_base_lag(bool end_transform);
     bool set_refs_from_imus(const Sentry::IMUData &main_imu, const Sentry::IMUData &base_imu);
     bool sync_refs_from_imus(const Sentry::IMUData &main_imu, const Sentry::IMUData &base_imu);
     bool update_control(OnmiGimbalMode mode, const Sentry::IMUData &main_imu,

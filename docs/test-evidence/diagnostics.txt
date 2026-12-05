@@ -1,0 +1,85 @@
+MSVC 19.44.35217 / Visual Studio Community 2022 17.14.16 (x64).
+Paths are redacted; warning and error text is retained.
+Standalone control_checks compile EXIT=0, warnings=0, errors=0.
+**********************************************************************
+** Visual Studio 2022 Developer Command Prompt v17.14.16
+** Copyright (c) 2025 Microsoft Corporation
+**********************************************************************
+[vcvarsall.bat] Environment initialized for: 'x64'
+control_checks.cpp
+
+[vofa]
+Compile exit 0
+Run exit 0
+
+[chassis-command-default]
+Compile exit 0
+Run exit 0
+chassis_command.cpp(21): warning C4127: 条件表达式是常量
+
+[chassis-command-reset]
+Compile exit 0
+Run exit 0
+chassis_command.cpp(21): warning C4127: 条件表达式是常量
+
+[chassis-control-default]
+Compile exit 0
+Run exit 0
+<REPO>\CHASSIS\communication/robot_data.hpp(526): warning C4459: “mask”的声明隐藏了全局声明
+<REPO>\CHASSIS\communication/robot_data.hpp(534): warning C4459: “mask”的声明隐藏了全局声明
+<REPO>\CHASSIS\RtosTask\chassis_command.cpp(21): warning C4127: 条件表达式是常量
+
+[chassis-control-official]
+Compile exit 0
+Run exit 0
+<REPO>\CHASSIS\communication/robot_data.hpp(526): warning C4459: “mask”的声明隐藏了全局声明
+<REPO>\CHASSIS\communication/robot_data.hpp(534): warning C4459: “mask”的声明隐藏了全局声明
+<REPO>\CHASSIS\RtosTask\chassis_command.cpp(21): warning C4127: 条件表达式是常量
+
+[gimbal-control]
+Compile exit 0
+Run exit 0
+<REPO>\GIMBAL\communication/robot_data.hpp(516): warning C4459: “mask”的声明隐藏了全局声明
+<REPO>\GIMBAL\communication/robot_data.hpp(524): warning C4459: “mask”的声明隐藏了全局声明
+
+[board-link-CHASSIS]
+Compile exit 0
+Run exit 0
+<REPO>\shared\../CHASSIS/user/core/BSP/RemoteControl/DT7.hpp(176): warning C4458: “deadzone”的声明隐藏了类成员
+<REPO>\CHASSIS\communication/robot_data.hpp(534): warning C4459: “mask”的声明隐藏了全局声明
+<REPO>\CHASSIS\communication/robot_data.hpp(526): warning C4459: “mask”的声明隐藏了全局声明
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.hpp(176): warning C4458: “deadzone”的声明隐藏了类成员
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(51): warning C4244: “=”: 从“uint16_t”转换到“uint8_t”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(52): warning C4244: “=”: 从“uint16_t”转换到“uint8_t”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(55): warning C4244: “参数”: 从“int”转换到“float”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(55): warning C4244: “=”: 从“float”转换到“int16_t”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(56): warning C4244: “参数”: 从“int”转换到“float”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(56): warning C4244: “=”: 从“float”转换到“int16_t”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(57): warning C4244: “参数”: 从“int”转换到“float”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(57): warning C4244: “=”: 从“float”转换到“int16_t”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(58): warning C4244: “参数”: 从“int”转换到“float”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(58): warning C4244: “=”: 从“float”转换到“int16_t”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(59): warning C4244: “参数”: 从“int”转换到“float”，可能丢失数据
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(59): warning C4244: “=”: 从“float”转换到“int16_t”，可能丢失数据
+
+[board-link-GIMBAL]
+Compile exit 0
+Run exit 0
+<REPO>\GIMBAL\communication/robot_data.hpp(516): warning C4459: “mask”的声明隐藏了全局声明
+<REPO>\GIMBAL\communication/robot_data.hpp(524): warning C4459: “mask”的声明隐藏了全局声明
+
+[initial fixture calibration on original controllers]
+chassis
+FAIL t=51 fallback or velocity planner did not produce evolving output
+Run exit 1
+official
+FAIL t=51 fallback or velocity planner did not produce evolving output
+Run exit 1
+gimbal
+FAIL t=453 nonfinite feedback did not suppress output
+Run exit 1
+
+[initial board-link fixture setup]
+<REPO>\CHASSIS\user\core\BSP\RemoteControl\DT7.cpp(96): error C3861: “__enable_irq”: 找不到标识符
+DT7.obj : error LNK2019: 无法解析的外部符号 "public: void __cdecl BSP::WATCH_STATE::StateWatch::UpdateLastTime(void)" (?UpdateLastTime@StateWatch@WATCH_STATE@BSP@@QEAAXXZ)，函数 "public: void __cdecl BSP::REMOTE_CONTROL::RemoteController::updateTimestamp(void)" (?updateTimestamp@RemoteController@REMOTE_CONTROL@BSP@@QEAAXXZ) 中引用了该符号
+board_link_check.exe : fatal error LNK1120: 1 个无法解析的外部命令

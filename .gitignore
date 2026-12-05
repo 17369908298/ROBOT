@@ -7,6 +7,8 @@
 *.map
 *.lst
 *.s
+!CHASSIS/MDK-ARM/startup_stm32f407xx.s
+!GIMBAL/MDK-ARM/startup_stm32f427xx.s
 *.htm
 *.lnp
 *.crf

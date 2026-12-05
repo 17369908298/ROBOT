@@ -1,11 +1,11 @@
-#include "communication/robot_data.hpp"
-
+#include "RtosTask/robot_config.hpp"
 #include "RtosTask/shooter_control.hpp"
-
-#include "RtosTask/gimbal_control.hpp"
-
-#include <cmath>
+#include "communication/control_status.hpp"
+#include "communication/robot_data.hpp"
 #include <algorithm>
+#include <cmath>
+
+namespace cfg = AppConfig::OnmiGimbal;
 
 namespace
 {

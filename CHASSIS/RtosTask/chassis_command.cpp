@@ -95,50 +95,8 @@ void ChassisCmd::Update(bool drive_initialized)
         break;
 
     case Selection::Manual:
-    {
-        const float left_y = apply_remote_deadband(in.remote.left_y);
-        const float left_x = apply_remote_deadband(in.remote.left_x);
-        const float scroll = apply_remote_deadband(in.remote.scroll_norm);
-
-        const bool shooter_scroll_owned = shooter_owns_scroll(in.remote);
-        if (!std::isfinite(left_y) || !std::isfinite(left_x) || !std::isfinite(scroll))
-        {
-            follow_pid_.reset();
-            break;
-        }
-
-        command.vx_mps = Sentry::Utils::clamp(left_y, -1.0f, 1.0f) * chassis_cfg::chassis.limits.max_planar_speed_mps;
-        command.vy_mps = -Sentry::Utils::clamp(left_x, -1.0f, 1.0f) * chassis_cfg::chassis.limits.max_planar_speed_mps;
-
-        if (follow_selected(in.remote))
-        {
-            const auto yaw = sentry_data.yaw_joint.read();
-            if (yaw.is_online(chassis_cfg::chassis.manual.gimbal_yaw_timeout_ms) &&
-                std::isfinite(yaw.yaw_angle_rad))
-            {
-                const float sign = chassis_cfg::chassis.manual.gimbal_yaw_sign;
-                command.wz_radps = Sentry::Utils::calculate_follow_wz(
-                    sign * chassis_cfg::chassis.manual.gimbal_yaw_zero_rad, sign * yaw.yaw_angle_rad,
-                    follow_pid_, DT_SEC, chassis_cfg::chassis.follow_yaw.deadband_rad,
-                    chassis_cfg::chassis.follow_yaw.half_range_rad);
-            }
-            else
-            {
-                follow_pid_.reset();
-                command.wz_radps = 0.0f;
-            }
-        }
-        else
-        {
-            follow_pid_.reset();
-            command.wz_radps = shooter_scroll_owned ? 0.0f
-                                                    : Sentry::Utils::clamp(scroll, -1.0f, 1.0f) *
-                                                          chassis_cfg::chassis.limits.max_angular_speed_radps;
-        }
-
-        command.source = App::Chassis::ChassisMotionSource::Manual;
+        apply_manual_command(in.remote, command);
         break;
-    }
     case Selection::Stop:
         follow_pid_.reset();
         break;
@@ -159,6 +117,51 @@ void ChassisCmd::Update(bool drive_initialized)
     }
 
     sentry_data.motion_command.publish(command);
+}
+
+void ChassisCmd::apply_manual_command(const Sentry::RemoteData &remote, App::Chassis::ChassisMotionCommand &command)
+{
+    const float left_y = apply_remote_deadband(remote.left_y);
+    const float left_x = apply_remote_deadband(remote.left_x);
+    const float scroll = apply_remote_deadband(remote.scroll_norm);
+
+    const bool shooter_scroll_owned = shooter_owns_scroll(remote);
+    if (!std::isfinite(left_y) || !std::isfinite(left_x) || !std::isfinite(scroll))
+    {
+        follow_pid_.reset();
+        return;
+    }
+
+    command.vx_mps = Sentry::Utils::clamp(left_y, -1.0f, 1.0f) * chassis_cfg::chassis.limits.max_planar_speed_mps;
+    command.vy_mps = -Sentry::Utils::clamp(left_x, -1.0f, 1.0f) * chassis_cfg::chassis.limits.max_planar_speed_mps;
+
+    if (follow_selected(remote))
+    {
+        const auto yaw = sentry_data.yaw_joint.read();
+        if (yaw.is_online(chassis_cfg::chassis.manual.gimbal_yaw_timeout_ms) &&
+            std::isfinite(yaw.yaw_angle_rad))
+        {
+            const float sign = chassis_cfg::chassis.manual.gimbal_yaw_sign;
+            command.wz_radps = Sentry::Utils::calculate_follow_wz(
+                sign * chassis_cfg::chassis.manual.gimbal_yaw_zero_rad, sign * yaw.yaw_angle_rad,
+                follow_pid_, DT_SEC, chassis_cfg::chassis.follow_yaw.deadband_rad,
+                chassis_cfg::chassis.follow_yaw.half_range_rad);
+        }
+        else
+        {
+            follow_pid_.reset();
+            command.wz_radps = 0.0f;
+        }
+    }
+    else
+    {
+        follow_pid_.reset();
+        command.wz_radps = shooter_scroll_owned ? 0.0f
+                                                : Sentry::Utils::clamp(scroll, -1.0f, 1.0f) *
+                                                      chassis_cfg::chassis.limits.max_angular_speed_radps;
+    }
+
+    command.source = App::Chassis::ChassisMotionSource::Manual;
 }
 
 void ChassisCmd::update_match_task(const Inputs &in, bool drive_ready, bool host_stopped)
