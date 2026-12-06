@@ -48,3 +48,7 @@ desktop.ini
 # Debug
 Debug/
 Release/
+
+# Active CHASSIS / GIMBAL generated J-Link logs
+/CHASSIS/MDK-ARM/JLinkLog.txt
+/GIMBAL/MDK-ARM/JLinkLog.txt
