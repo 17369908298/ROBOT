@@ -178,7 +178,7 @@ struct ChassisConfig
     {
         std::uint32_t gimbal_yaw_timeout_ms{100U};
         std::uint32_t odometry_timeout_ms{100U};
-        float gimbal_yaw_zero_rad{5.756f};
+        float gimbal_yaw_zero_rad{5.962f};
         float gimbal_yaw_sign{1.0f};
         float gimbal_angle_comp_rad{0.0f};
         float gimbal_phase_comp_rad{0.0f};

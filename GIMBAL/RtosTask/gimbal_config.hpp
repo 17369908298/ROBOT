@@ -32,7 +32,7 @@ struct GimbalConfig
                 return s1 == manual_drive_vision_s1 && s2 == manual_drive_vision_s2;
             }
         } switches{};
-        std::uint8_t base_imu_yaw_axis{2U};
+        std::uint8_t base_imu_yaw_axis{2U}; // 大 yaw 航向角和陀螺角速度共用的 IMU 轴索引（从 0 起算）。
     } input{};
 
     // 大 yaw 轴的编码器、限幅、电机换算和控制器参数。
@@ -56,7 +56,7 @@ struct GimbalConfig
         // yaw 电机转矩换算；raw 表示驱动命令的原始计数值。
         struct Motor
         {
-            float torque_constant_nm_per_a{0.741f};
+            float torque_constant_nm_per_a{0.741f}; // 小 yaw 电机电流与转矩的换算系数（N·m/A）。
             float current_max_a{3.0f};
             float command_max_raw{16384.0f};
             float command_limit_raw{16384.0f};
@@ -97,8 +97,8 @@ struct GimbalConfig
         {
             float j_kg_m2{0.012706f};
             float b_nms_rad{0.00749f};
-            float k_theta{13.70298f};
-            float k_omega{0.90f};
+            float k_theta{13.50298f};
+            float k_omega{0.85f};
             float k_i{2.5f};
             float theta_integral_limit_rad_s{5.0f};
             float ff_gain{0.8f};
@@ -135,47 +135,47 @@ struct GimbalConfig
         // 手动跟随控制；q 表示底盘与云台的相对航向误差。
         struct Manual
         {
-            float q_deadband_rad{0.08f};
-            float q_kp_radps_per_rad{4.0f};
-            float speed_limit_radps{5.0f};
-            float accel_limit_radps2{50.0f};
-            float jerk_limit_radps3{500.0f};
+            float q_deadband_rad{0.08f}; // 手动跟随时，小 yaw 相对角的死区半宽（rad）。
+            float q_kp_radps_per_rad{4.0f}; // 手动跟随时，将去死区后的相对角换算为大 yaw 角速度的比例增益。
+            float speed_limit_radps{5.0f}; // 手动跟随的角速度参考绝对值上限（rad/s）。
+            float accel_limit_radps2{50.0f}; // 手动跟随规划器的加速和减速幅值上限（rad/s²）。
+            float jerk_limit_radps3{500.0f}; // 手动跟随规划器的角加速度变化率上限（rad/s³）。
         } manual{};
 
         // 底盘角速度反馈的低通滤波参数。
         struct Feedback
         {
-            float speed_lpf_cutoff_hz{40.0f};
+            float speed_lpf_cutoff_hz{40.0f}; // 大 yaw IMU 角速度进入速度环前的一阶低通截止频率（Hz）。
         } feedback{};
 
         // 底盘电机 MIT 模式的阻尼、速度和转矩限制。
         struct Mit
         {
-            float kd{0.0f};
-            float speed_limit_radps{100.0f};
-            float torque_limit_nm{12.0f};
-            float torque_offset_nm{0.0f};
+            float kd{0.0f}; // MIT 驱动侧将角速度误差转换为阻尼转矩的增益。
+            float speed_limit_radps{100.0f}; // 巡航和变形路径使用的大 yaw 电机速度参考上限（rad/s）。
+            float torque_limit_nm{12.0f}; // 叠加各补偿项后，大 yaw 转矩命令的绝对值上限（N·m）。
+            float torque_offset_nm{0.0f}; // 普通控制发布 MIT 转矩命令时加上的固定偏置（N·m）。
         } mit{};
 
         // 底盘速度环 PID，输出限幅单位为 N·m。
         struct SpeedPid
         {
-            float kp{4.2f};
-            float ki{0.0f};
-            float kd{0.0f};
-            float output_max{10.0f};
-            float output_min{-10.0f};
-            float integral_max{0.0f};
+            float kp{4.2f}; // 角速度误差的比例增益（N·m/(rad/s)）。
+            float ki{0.0f}; // 角速度误差积分的增益（N·m/rad）。
+            float kd{0.0f}; // 角速度误差的微分增益（N·m/(rad/s²)）。
+            float output_max{10.0f}; // 速度环输出转矩上限（N·m）。
+            float output_min{-10.0f}; // 速度环输出转矩下限（N·m）。
+            float integral_max{0.0f}; // 角速度误差累计量的绝对值上限（rad）。
         } speed_pid{};
 
         // 底盘 yaw 扰动观测器的名义模型和补偿限制。
         struct Observer
         {
-            float nominal_inertia_kgm2{0.08f};
-            float nominal_damping_nms_rad{0.05f};
-            float bandwidth_rad_s{60.0f};
-            float comp_gain{0.1f};
-            float comp_limit_nm{1.0f};
+            float nominal_inertia_kgm2{0.08f}; // 扰动观测器使用的大 yaw 名义转动惯量（kg·m²）。
+            float nominal_damping_nms_rad{0.05f}; // 扰动观测器使用的名义黏性阻尼系数（N·m·s/rad）。
+            float bandwidth_rad_s{60.0f}; // 用于计算观测器误差反馈系数的带宽（rad/s）。
+            float comp_gain{0.2f}; // 对估计扰动转矩取反后乘以此增益，得到补偿转矩。
+            float comp_limit_nm{1.0f}; // 扰动观测器输出的补偿转矩绝对值上限（N·m）。
         } observer{};
     } base{};
 
@@ -226,68 +226,68 @@ struct GimbalConfig
         // 手动与视觉模式切换后的等待时间。
         struct Mode
         {
-            std::uint32_t switch_deadtime_ms{80U};
+            std::uint32_t switch_deadtime_ms{80U}; // 视觉参考有效性上升沿和下降沿的去抖时间（ms）。
         } mode{};
 
         // 视觉模式底盘跟随限幅及运动趋势估计参数。
         struct Base
         {
-            float speed_limit_radps{4.0f};
-            float accel_limit_radps2{15.0f};
-            float jerk_limit_radps3{150.0f};
+            float speed_limit_radps{4.0f}; // 视觉速度规划及角度保持修正后的角速度参考绝对值上限（rad/s）。
+            float accel_limit_radps2{15.0f}; // 视觉 S 曲线规划器的加速和减速幅值上限（rad/s²）。
+            float jerk_limit_radps3{150.0f}; // 视觉 S 曲线规划器的角加速度变化率上限（rad/s³）。
 
         // 目标居中保持的增益、运动补偿和积分抑制参数。
         struct Hold
             {
-                float kp_radps_per_rad{8.0f};
-                float speed_limit_radps{4.0f};
-                float accel_limit_radps2{30.0f};
-                float motion_trend_cutoff_hz{0.6f};
-                float motion_speed_start_radps{0.1f};
-                float motion_speed_full_radps{0.80f};
-                float motion_rise_time_sec{0.03f};
-                float motion_release_time_sec{0.20f};
-                float anchor_follow_time_sec{0.02f};
-                float center_filter_time_sec{0.50f};
-                float ki_radps_per_rad_sec{0.25f};
-                float integral_limit_radps{0.25f};
-                float integral_release_time_sec{0.20f};
-                float integral_speed_start_radps{0.03f};
-                float integral_speed_full_radps{0.12f};
+                float kp_radps_per_rad{2.0f}; // 角度保持比例增益，将加权锚点角误差换算为角速度修正。
+                float speed_limit_radps{5.0f}; // 角度保持产生的附加角速度修正绝对值上限（rad/s）。
+                float accel_limit_radps2{20.0f}; // 角度保持的角速度修正量每秒允许的最大变化量（rad/s²）。
+                float motion_trend_cutoff_hz{1.0f}; // 从规划角速度估计运动趋势时的低通截止频率（Hz）。
+                float motion_speed_start_radps{0.3f}; // 速度绝对值超过此值时，速度权重开始从 0 增加（rad/s）。
+                float motion_speed_full_radps{0.8f}; // 速度绝对值达到此值时，速度权重达到 1（rad/s）。
+                float motion_rise_time_sec{0.02f}; // 运动权重升高时的跟随时间常数（s）。
+                float motion_release_time_sec{0.03f}; // 运动权重下降时的回落时间常数（s）。
+                float anchor_follow_time_sec{0.5f}; // 保持锚点跟随目标锚点的时间常数（s）。
+                float center_filter_time_sec{0.3f}; // 对居中目标角做低通滤波的时间常数（s）。
+                float ki_radps_per_rad_sec{0.25f}; // 角度保持积分增益，将累计角误差换算为角速度修正。
+                float integral_limit_radps{0.25f}; // 积分项贡献的角速度修正绝对值上限（rad/s）。
+                float integral_release_time_sec{0.20f}; // 检测到运动时，积分项按运动权重衰减的时间常数（s）。
+                float integral_speed_start_radps{0.03f}; // 实测角速度绝对值超过此值时，逐步抑制积分累加（rad/s）。
+                float integral_speed_full_radps{0.12f}; // 实测角速度绝对值达到此值时，将积分累加权重降为 0（rad/s）。
             } hold{};
 
             // 常规底盘运动趋势估计器参数。
             struct Trend
             {
-                float bandwidth_rad_s{3.0f};
-                float damping{1.5f};
-                float accel_limit_radps2{10.0f};
+                float bandwidth_rad_s{3.0f}; // q 居中权重为 0 时，二阶运动趋势模型的带宽（rad/s）。
+                float damping{1.5f}; // 二阶运动趋势模型的阻尼比（无量纲）。
+                float accel_limit_radps2{10.0f}; // 积分得到趋势角速度前，趋势角加速度的绝对值上限（rad/s²）。
             } trend{};
 
             // 快速底盘运动趋势估计器带宽。
             struct FastTrend
             {
-                float bandwidth_rad_s{4.0f};
+                float bandwidth_rad_s{3.0f}; // q 居中权重为 1 时，二阶运动趋势模型的带宽（rad/s）。
             } fast_trend{};
         } base{};
 
         // 目标 q 轴居中、软限幅及短时预测参数。
         struct Q
         {
-            float centering_kp_radps_per_rad{4.0f};
-            float soft_start_rad{0.35f};
-            float soft_full_rad{0.42f};
-            float center_rad{0.0f};
-            float predict_time_sec{0.030f};
+            float centering_kp_radps_per_rad{4.0f}; // 将加权 q 预测偏差换算为大 yaw 居中角速度的比例增益。
+            float soft_start_rad{0.32f}; // q 预测偏差绝对值超过此值时，居中权重开始从 0 增加（rad）。
+            float soft_full_rad{0.42f}; // q 预测偏差绝对值达到此值时，居中权重达到 1（rad）。
+            float center_rad{0.0f}; // 小 yaw 相对大 yaw 基座的目标居中角（rad）。
+            float predict_time_sec{0.030f}; // 按视觉参考角速度和角加速度外推 q 的时长（s）。
         } q{};
 
         // 目标捕获判定阈值，以及条件持续时间。
         struct Acquire
         {
-            float q_tol_rad{0.08f};
-            float base_speed_tol_radps{0.25f};
-            float yaw_speed_tol_radps{0.30f};
-            std::uint32_t acquire_hold_ms{80U};
+            float q_tol_rad{0.08f}; // ACQUIRE 判定允许的 q 预测角与居中角的绝对差值（rad）。
+            float base_speed_tol_radps{0.25f}; // ACQUIRE 判定允许的滤波后大 yaw 角速度绝对值上限（rad/s）。
+            float yaw_speed_tol_radps{0.30f}; // ACQUIRE 判定允许的小 yaw 角速度绝对值上限（rad/s）。
+            std::uint32_t acquire_hold_ms{80U}; // 角度和两轴速度条件同时连续满足此时长后，切到 TRACK（ms）。
         } acquire{};
 
         // 本地位置跟踪门控；阈值为台架调试初值，单位 rad，时间单位 ms。
@@ -306,7 +306,7 @@ struct GimbalConfig
         // 目标丢失后保持锁定状态的宽限时间。
         struct Lock
         {
-            std::uint32_t grace_ms{1000U};
+            std::uint32_t grace_ms{1000U}; // 触发视觉参考丢失保持后，继续请求 VISION 的宽限时间（ms）。
         } lock{};
     } vision{};
 
@@ -317,20 +317,20 @@ struct GimbalConfig
         // 双 yaw 轴相对角速度滤波时间常数。
         struct Filter
         {
-            float relative_speed_tau_sec{0.025f};
+            float relative_speed_tau_sec{0.025f}; // VOFA 相对角速度观测量使用的一阶低通时间常数（s）。
         } filter{};
 
         // 双 yaw 轴反作用转矩补偿增益、滤波及输出限制。
         struct Reaction
         {
-            float comp_gain{1.9f};
-            float filter_cutoff_hz{70.0f};
-            float torque_limit_nm{1.0f};
-            float torque_slew_rate_nmps{2000.0f};
-            float coupled_inertia_kgm2{0.007f};
-            float inertia_gain{-1.0f};
-            float rel_speed_filter_cutoff_hz{30.0f};
-            float rel_accel_filter_cutoff_hz{15.0f};
+            float comp_gain{2.0f}; // 将小 yaw 控制转矩换算为大 yaw 反作用前馈转矩的增益。
+            float filter_cutoff_hz{50.0f}; // 转矩前馈与惯量补偿相加并限幅后的一阶低通截止频率（Hz）。
+            float torque_limit_nm{2.0f}; // 双 yaw 反作用补偿转矩的绝对值上限（N·m）。
+            float torque_slew_rate_nmps{2000.0f}; // 双 yaw 反作用补偿转矩每秒允许的最大变化量（N·m/s）。
+            float coupled_inertia_kgm2{0.009f}; // 相对角加速度换算为补偿转矩时使用的耦合转动惯量（kg·m²）。
+            float inertia_gain{-1.0f}; // 惯量补偿的倍率和极性，取 0 时惯量项为 0。
+            float rel_speed_filter_cutoff_hz{30.0f}; // 补偿器内部对双 IMU 原始角速度差低通时的截止频率（Hz）。
+            float rel_accel_filter_cutoff_hz{15.0f}; // 将滤波后的相对角速度差分后，对角加速度低通的截止频率（Hz）。
         } reaction{};
     } dual_yaw{};
 
@@ -410,7 +410,7 @@ struct GimbalConfig
         // 常规姿态与变形姿态的 roll 目标角。
         struct Reference
         {
-            float normal_rad{2.83f};
+            float normal_rad{2.82f};
             float transform_rad{4.675f};
         } reference{};
 
@@ -453,7 +453,7 @@ struct GimbalConfig
         // 变形时底盘、yaw 和 pitch 轴的目标角。
         struct Reference
         {
-            float base_rad{5.846f};
+            float base_rad{5.962f};
             float yaw_rad{5.275f};
             float pitch_rad{5.580f};//PITCH角度
         } reference{};
@@ -461,11 +461,11 @@ struct GimbalConfig
         // 判定各轴到位所需的角度误差和速度阈值。
         struct Arrival
         {
-            float angle_tolerance_rad{0.05f};
+            float angle_tolerance_rad{0.08f};
             float speed_tolerance_radps{0.80f};
         } arrival{};
         std::uint16_t stable_cycles{20U};
-        std::uint32_t phase_timeout_ms{3000U};
+        std::uint32_t phase_timeout_ms{2000U};
 
         // Base 变形时由主控闭合角度环，驱动通过 MIT Kd 闭合速度环。
         struct Base
@@ -474,7 +474,7 @@ struct GimbalConfig
             struct AnglePid
             {
                 float kp{30.0f};
-                float ki{1.0f};
+                float ki{0.0f};
                 float kd{0.0f};
                 float output_max{30.0f};
                 float output_min{-30.0f};
@@ -492,7 +492,7 @@ struct GimbalConfig
                 float lag_limit_radps{2.0f};
             } lag{};
 
-            float mit_kd{1.6f};
+            float mit_kd{1.7f};
         } base{};
 
         // 变形时 yaw 轴角度环和速度环。
