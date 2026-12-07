@@ -30,8 +30,7 @@ class FdcanBus : public IFdcanBus
     IFdcanDevice &get_device(FdcanDeviceId id) override;
     bool has_device(FdcanDeviceId id) const override;
 
-    // 初始化FDCAN总线（私有，由instance()调用）
-    void init();
+    FdcanDevice *find_device(FDCAN_HandleTypeDef *handle);
 
   private:
     // 私有构造函数（单例模式）
@@ -39,9 +38,6 @@ class FdcanBus : public IFdcanBus
 
     // 注册一个FDCAN设备
     void register_device(FdcanDeviceId id, FdcanDevice *device);
-
-    // 是否已初始化标志
-    bool initialized_ = false;
 
     // 禁止拷贝构造和赋值操作
     FdcanBus(const FdcanBus &) = delete;
@@ -54,6 +50,7 @@ class FdcanBus : public IFdcanBus
     FdcanDevice fdcan1_;
     FdcanDevice fdcan2_;
     FdcanDevice fdcan3_;
+    FdcanDevice unavailable_{nullptr};
 };
 
 } // namespace HAL::FDCAN

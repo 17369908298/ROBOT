@@ -34,25 +34,30 @@ class FdcanDevice : public IFdcanDevice
 
     // 实现IFdcanDevice接口
     void init() override;
-    void start() override;
+    bool start() override;
     bool send(const Frame &frame) override;
     bool receive(Frame &frame) override;
     FDCAN_HandleTypeDef *get_handle() const override;
 
+    enum class RxResult { EmptyOrError, Rejected, Accepted };
+    RxResult receive_one(Frame &frame);
+
     // 实现回调机制
-    void register_rx_callback(RxCallback callback) override;
+    bool register_rx_callback(RxCallback callback) override;
     void trigger_rx_callbacks(const Frame &frame) override;
 
   private:
     FDCAN_HandleTypeDef *handle_;
     uint32_t filter_index_;
     uint32_t fifo_;
+    bool configured_ = false;
+    bool active_ = false;
 
     // 存储注册的回调函数
     std::vector<RxCallback> rx_callbacks_;
 
     // 配置过滤器
-    void configure_filter();
+    bool configure_filter();
 };
 
 } // namespace HAL::FDCAN

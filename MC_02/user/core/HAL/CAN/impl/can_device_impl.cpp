@@ -1,134 +1,103 @@
 #include "can_device_impl.hpp"
+#include <cstring>
 
 namespace HAL::CAN
 {
 
-// CanDevice实现
-CanDevice::CanDevice(CAN_HandleTypeDef *handle, uint32_t filter_bank, uint32_t fifo)
-    : handle_(handle), filter_bank_(filter_bank), fifo_(fifo), mailbox_(0)
+static Frame to_can(const FDCAN::Frame &frame)
 {
+    Frame result{};
+    result.id = frame.id;
+    result.dlc = frame.dlc;
+    result.is_extended_id = frame.is_extended_id;
+    result.is_remote_frame = frame.is_remote_frame;
+    std::memcpy(result.data, frame.data, sizeof(result.data));
+    return result;
+}
+
+bool CanDevice::bind(FDCAN::IFdcanDevice &device)
+{
+    if (!device.register_rx_callback([this](const FDCAN::Frame &frame) {
+            trigger_rx_callbacks(to_can(frame));
+        }))
+    {
+        return false;
+    }
+    device_ = &device;
+    return true;
 }
 
 void CanDevice::init()
 {
-    configure_filter();
+    if (device_ != nullptr)
+    {
+        device_->init();
+    }
 }
 
-void CanDevice::start()
+bool CanDevice::start()
 {
-    HAL_CAN_Start(handle_);
-
-    // 设置中断
-    if (fifo_ == CAN_FILTER_FIFO0)
+    if (device_ == nullptr)
     {
-        HAL_CAN_ActivateNotification(handle_, CAN_IT_RX_FIFO0_MSG_PENDING);
+        return false;
     }
-    else if (fifo_ == CAN_FILTER_FIFO1)
-    {
-        HAL_CAN_ActivateNotification(handle_, CAN_IT_RX_FIFO1_MSG_PENDING);
-    }
+    // 通知开启后可能立即进入回调，注册表须先冻结。
+    start_requested_ = true;
+    return device_->start();
 }
 
 bool CanDevice::send(const Frame &frame)
 {
-    if (HAL_CAN_GetTxMailboxesFreeLevel(handle_) == 0)
+    if (device_ == nullptr || frame.dlc > sizeof(frame.data))
     {
         return false;
     }
 
-    CAN_TxHeaderTypeDef tx_header;
-    tx_header.DLC = frame.dlc;
-    tx_header.IDE = frame.is_extended_id ? CAN_ID_EXT : CAN_ID_STD;
-    tx_header.RTR = frame.is_remote_frame ? CAN_RTR_REMOTE : CAN_RTR_DATA;
-    uint32_t temp_mailbox = frame.mailbox;
-
-    if (frame.is_extended_id)
+    FDCAN::Frame output{};
+    output.id = frame.id;
+    output.dlc = frame.dlc;
+    output.is_extended_id = frame.is_extended_id;
+    output.is_remote_frame = frame.is_remote_frame;
+    // bxCAN 的 mailbox 是 HAL 输出参数，本接口从不返回它。不要把它当成 FDCAN marker。
+    if (!output.is_remote_frame)
     {
-        tx_header.ExtId = frame.id;
-        tx_header.StdId = 0;
+        std::memcpy(output.data, frame.data, output.dlc);
     }
-    else
-    {
-        tx_header.StdId = frame.id;
-        tx_header.ExtId = 0;
-    }
-
-    tx_header.TransmitGlobalTime = DISABLE;
-
-    if (HAL_CAN_AddTxMessage(handle_, &tx_header, const_cast<uint8_t *>(frame.data), &temp_mailbox) != HAL_OK)
-    {
-        return false;
-    }
-
-    return true;
+    return device_->send(output);
 }
 
 bool CanDevice::receive(Frame &frame)
 {
-    CAN_RxHeaderTypeDef rx_header;
-
-    if (HAL_CAN_GetRxFifoFillLevel(handle_, fifo_) == 0)
+    FDCAN::Frame input{};
+    if (device_ == nullptr || !device_->receive(input))
     {
         return false;
     }
-
-    if (HAL_CAN_GetRxMessage(handle_, fifo_, &rx_header, frame.data) != HAL_OK)
-    {
-        return false;
-    }
-
-    // 填充Frame结构体
-    frame.id = rx_header.IDE == CAN_ID_STD ? rx_header.StdId : rx_header.ExtId;
-    frame.dlc = rx_header.DLC;
-    frame.is_extended_id = (rx_header.IDE == CAN_ID_EXT);
-    frame.is_remote_frame = (rx_header.RTR == CAN_RTR_REMOTE);
-
-    // 自动触发所有注册的回调函数
-    trigger_rx_callbacks(frame);
-
+    frame = to_can(input);
     return true;
-}
-
-CAN_HandleTypeDef *CanDevice::get_handle() const
-{
-    return handle_;
-}
-
-void CanDevice::configure_filter()
-{
-    CAN_FilterTypeDef filter;
-    filter.FilterActivation = CAN_FILTER_ENABLE; // 使能过滤器
-    filter.FilterBank = filter_bank_;            // 通道
-    filter.FilterFIFOAssignment = fifo_;         // 缓冲器
-    filter.FilterIdHigh = 0x0;                   // 高16
-    filter.FilterIdLow = 0x0;                    // 低16
-    filter.FilterMaskIdHigh = 0x0;               // 高16
-    filter.FilterMaskIdLow = 0x0;                // 低16
-    filter.FilterMode = CAN_FILTERMODE_IDMASK;   // 掩码
-    filter.FilterScale = CAN_FILTERSCALE_32BIT;
-    filter.SlaveStartFilterBank = 14;
-
-    HAL_CAN_ConfigFilter(handle_, &filter);
 }
 
 void CanDevice::register_rx_callback(RxCallback callback)
 {
-    if (callback != nullptr && rx_callback_count_ < MAX_RX_CALLBACKS)
+    if (device_ == nullptr || start_requested_ || callback == nullptr || callback_count_ == kMaxCallbacks)
     {
-        rx_callbacks_[rx_callback_count_] = callback;
-        rx_callback_count_++;
+        return;
     }
+    for (unsigned i = 0; i < callback_count_; ++i)
+    {
+        if (callbacks_[i] == callback)
+        {
+            return;
+        }
+    }
+    callbacks_[callback_count_++] = callback;
 }
 
 void CanDevice::trigger_rx_callbacks(const Frame &frame)
 {
-    for (uint8_t i = 0; i < rx_callback_count_; ++i)
+    for (unsigned i = 0; i < callback_count_; ++i)
     {
-        RxCallback callback = rx_callbacks_[i];
-        if (callback)
-        {
-            callback(frame);
-        }
+        callbacks_[i](frame);
     }
 }
 

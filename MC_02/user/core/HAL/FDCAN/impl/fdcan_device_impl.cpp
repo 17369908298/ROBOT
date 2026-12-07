@@ -1,4 +1,5 @@
 #include "fdcan_device_impl.hpp"
+#include <cstring>
 
 namespace HAL::FDCAN
 {
@@ -29,30 +30,43 @@ FdcanDevice::FdcanDevice(FDCAN_HandleTypeDef *handle, uint32_t filter_index, uin
 
 void FdcanDevice::init()
 {
-    configure_filter();
-}
-
-void FdcanDevice::start()
-{
-    if (handle_ == nullptr)
+    if (!active_)
     {
-        return;
+        configured_ = configure_filter();
     }
-
-    HAL_FDCAN_Start(handle_);
-
-    // 设置中断
-    HAL_FDCAN_ActivateNotification(handle_, fifo_to_notification(fifo_), 0);
 }
 
-bool FdcanDevice::send(const Frame &frame)
+bool FdcanDevice::start()
 {
-    if (handle_ == nullptr)
+    if (active_)
+    {
+        return true;
+    }
+    if (!configured_ || HAL_FDCAN_Start(handle_) != HAL_OK)
     {
         return false;
     }
 
-    FDCAN_TxHeaderTypeDef tx_header;
+    active_ = true;
+    if (HAL_FDCAN_ActivateNotification(handle_, fifo_to_notification(fifo_), 0) == HAL_OK)
+    {
+        return true;
+    }
+
+    active_ = false;
+    HAL_FDCAN_Stop(handle_);
+    return false;
+}
+
+bool FdcanDevice::send(const Frame &frame)
+{
+    const uint32_t max_id = frame.is_extended_id ? 0x1FFFFFFFU : 0x7FFU;
+    if (!active_ || frame.dlc > sizeof(frame.data) || frame.id > max_id || frame.mailbox > 0xFFU)
+    {
+        return false;
+    }
+
+    FDCAN_TxHeaderTypeDef tx_header{};
     tx_header.Identifier = frame.id;
     tx_header.IdType = frame.is_extended_id ? FDCAN_EXTENDED_ID : FDCAN_STANDARD_ID;
     tx_header.TxFrameType = frame.is_remote_frame ? FDCAN_REMOTE_FRAME : FDCAN_DATA_FRAME;
@@ -68,27 +82,47 @@ bool FdcanDevice::send(const Frame &frame)
 
 bool FdcanDevice::receive(Frame &frame)
 {
-    if (handle_ == nullptr || HAL_FDCAN_GetRxFifoFillLevel(handle_, fifo_) == 0)
+    return receive_one(frame) == RxResult::Accepted;
+}
+
+FdcanDevice::RxResult FdcanDevice::receive_one(Frame &frame)
+{
+    if (!active_ || HAL_FDCAN_GetRxFifoFillLevel(handle_, fifo_) == 0)
     {
-        return false;
+        return RxResult::EmptyOrError;
     }
 
-    FDCAN_RxHeaderTypeDef rx_header;
-    if (HAL_FDCAN_GetRxMessage(handle_, fifo_, &rx_header, frame.data) != HAL_OK)
+    FDCAN_RxHeaderTypeDef header{};
+    // HAL 按 DLC 写入最多 64 字节，读取成功后才能验证帧是否属于 Classic CAN。
+    alignas(uint32_t) uint8_t payload[64];
+    if (HAL_FDCAN_GetRxMessage(handle_, fifo_, &header, payload) != HAL_OK)
     {
-        return false;
+        return RxResult::EmptyOrError;
     }
 
-    // 填充Frame结构体
-    frame.id = IFdcanDevice::extract_id(rx_header);
-    frame.dlc = IFdcanDevice::to_data_length(rx_header.DataLength);
-    frame.is_extended_id = (rx_header.IdType == FDCAN_EXTENDED_ID);
-    frame.is_remote_frame = (rx_header.RxFrameType == FDCAN_REMOTE_FRAME);
+    const bool extended = header.IdType == FDCAN_EXTENDED_ID;
+    const bool remote = header.RxFrameType == FDCAN_REMOTE_FRAME;
+    if (header.FDFormat != FDCAN_CLASSIC_CAN || header.BitRateSwitch != FDCAN_BRS_OFF ||
+        header.DataLength > FDCAN_DLC_BYTES_8 ||
+        (!extended && header.IdType != FDCAN_STANDARD_ID) ||
+        (!remote && header.RxFrameType != FDCAN_DATA_FRAME) ||
+        header.Identifier > (extended ? 0x1FFFFFFFU : 0x7FFU))
+    {
+        return RxResult::Rejected;
+    }
 
-    // 自动触发所有注册的回调函数
+    frame = {};
+    frame.id = header.Identifier;
+    // 此版 H7 HAL 返回未移位的 DLC 编码，Classic 范围内等同字节数。
+    frame.dlc = static_cast<uint8_t>(header.DataLength);
+    frame.is_extended_id = extended;
+    frame.is_remote_frame = remote;
+    if (!remote)
+    {
+        std::memcpy(frame.data, payload, frame.dlc);
+    }
     trigger_rx_callbacks(frame);
-
-    return true;
+    return RxResult::Accepted;
 }
 
 FDCAN_HandleTypeDef *FdcanDevice::get_handle() const
@@ -96,14 +130,14 @@ FDCAN_HandleTypeDef *FdcanDevice::get_handle() const
     return handle_;
 }
 
-void FdcanDevice::configure_filter()
+bool FdcanDevice::configure_filter()
 {
-    if (handle_ == nullptr)
+    if (handle_ == nullptr || filter_index_ >= handle_->Init.StdFiltersNbr)
     {
-        return;
+        return false;
     }
 
-    FDCAN_FilterTypeDef filter;
+    FDCAN_FilterTypeDef filter{};
     filter.IdType = FDCAN_STANDARD_ID;                  // 标准帧
     filter.FilterIndex = filter_index_;                 // 过滤器序号
     filter.FilterType = FDCAN_FILTER_MASK;              // 掩码模式
@@ -111,22 +145,27 @@ void FdcanDevice::configure_filter()
     filter.FilterID1 = 0x0;                             // 掩码为0，接收所有ID
     filter.FilterID2 = 0x0;
 
-    HAL_FDCAN_ConfigFilter(handle_, &filter);
+    if (HAL_FDCAN_ConfigFilter(handle_, &filter) != HAL_OK)
+    {
+        return false;
+    }
 
     // 非匹配帧同样存入接收FIFO，远程帧直接拒收
-    HAL_FDCAN_ConfigGlobalFilter(handle_,
+    return HAL_FDCAN_ConfigGlobalFilter(handle_,
                                  fifo_to_accept_config(fifo_),
                                  fifo_to_accept_config(fifo_),
                                  FDCAN_REJECT_REMOTE,
-                                 FDCAN_REJECT_REMOTE);
+                                 FDCAN_REJECT_REMOTE) == HAL_OK;
 }
 
-void FdcanDevice::register_rx_callback(RxCallback callback)
+bool FdcanDevice::register_rx_callback(RxCallback callback)
 {
-    if (callback)
+    if (handle_ != nullptr && !active_ && callback && rx_callbacks_.size() < 4)
     {
         rx_callbacks_.push_back(callback);
+        return true;
     }
+    return false;
 }
 
 void FdcanDevice::trigger_rx_callbacks(const Frame &frame)

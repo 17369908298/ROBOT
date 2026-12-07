@@ -1,5 +1,5 @@
 #pragma once
-#include "can.h"
+#include <cstdint>
 
 namespace HAL::CAN
 {
@@ -33,7 +33,7 @@ class ICanDevice
     virtual void init() = 0;
 
     // 启动CAN设备
-    virtual void start() = 0;
+    virtual bool start() = 0;
 
     // 发送CAN帧
     virtual bool send(const Frame &frame) = 0;
@@ -41,17 +41,12 @@ class ICanDevice
     // 接收CAN帧（非阻塞）
     virtual bool receive(Frame &frame) = 0;
 
-    // 获取CAN句柄
-    virtual CAN_HandleTypeDef *get_handle() const = 0;
-
     // 注册接收回调函数
     virtual void register_rx_callback(RxCallback callback) = 0;
 
     // 触发所有注册的回调函数
     virtual void trigger_rx_callbacks(const Frame &frame) = 0;
 
-    // 从RX头提取CAN ID
-    static ID_t extract_id(const CAN_RxHeaderTypeDef &rx_header);
 };
 
 } // namespace HAL::CAN

@@ -1,6 +1,7 @@
 #pragma once
 #include "can_device.hpp"
 #include <cstdint>
+#include "../../FDCAN/interface/fdcan_bus.hpp"
 
 namespace HAL::CAN
 {
@@ -37,6 +38,9 @@ class ICanBus
     // 检查指定ID的设备是否存在
     virtual bool has_device(CanDeviceId id) const = 0;
 };
+
+// 仅在初始化阶段绑定经确认的接线。绑定本身不访问硬件。
+bool bind_fdcan(CanDeviceId logical, FDCAN::FdcanDeviceId physical);
 
 // 获取CAN总线单例实例
 ICanBus &get_can_bus_instance();

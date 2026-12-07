@@ -444,6 +444,56 @@
           </Files>
         </Group>
         <Group>
+          <GroupName>Application/User/FDCAN</GroupName>
+          <Files>
+            <File>
+              <FileName>fdcan_rx.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\fdcan_rx.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>fdcan_bus.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\core\HAL\FDCAN\interface\fdcan_bus.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>fdcan_bus_impl.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\core\HAL\FDCAN\impl\fdcan_bus_impl.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>fdcan_device.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\core\HAL\FDCAN\interface\fdcan_device.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>fdcan_device_impl.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\core\HAL\FDCAN\impl\fdcan_device_impl.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>can_bus.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\core\HAL\CAN\interface\can_bus.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>can_bus_impl.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\core\HAL\CAN\impl\can_bus_impl.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>can_device_impl.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\core\HAL\CAN\impl\can_device_impl.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>state_watch.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\user\core\BSP\Common\StateWatch\state_watch.cpp</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
           <GroupName>Application/User/USB_DEVICE/App</GroupName>
           <Files>
             <File>

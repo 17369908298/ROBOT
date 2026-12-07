@@ -7,12 +7,6 @@ namespace HAL::FDCAN
 FdcanBus &FdcanBus::instance()
 {
     static FdcanBus instance;
-    // 懒汉模式：在第一次获取实例时初始化
-    if (!instance.initialized_)
-    {
-        instance.init();
-        instance.initialized_ = true;
-    }
     return instance;
 }
 
@@ -30,17 +24,16 @@ FdcanBus::FdcanBus()
     register_device(FdcanDeviceId::HAL_Fdcan3, &fdcan3_);
 }
 
-void FdcanBus::init()
+FdcanDevice *FdcanBus::find_device(FDCAN_HandleTypeDef *handle)
 {
-    // 初始化所有已注册的设备
-    for (size_t i = 0; i < (size_t)FdcanDeviceId::MAX_DEVICES; ++i)
+    for (auto *device : devices_)
     {
-        if (devices_[i] != nullptr)
+        if (device != nullptr && device->get_handle() == handle)
         {
-            devices_[i]->init();
-            devices_[i]->start();
+            return device;
         }
     }
+    return nullptr;
 }
 
 void FdcanBus::register_device(FdcanDeviceId id, FdcanDevice *device)
@@ -58,8 +51,7 @@ IFdcanDevice &FdcanBus::get_device(FdcanDeviceId id)
         return *devices_[(size_t)id];
     }
 
-    // 如果没有可用设备，返回fdcan1_（保证永远有返回值）
-    return fdcan1_;
+    return unavailable_;
 }
 
 bool FdcanBus::has_device(FdcanDeviceId id) const
