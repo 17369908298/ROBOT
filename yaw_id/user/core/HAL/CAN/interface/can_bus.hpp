@@ -40,11 +40,5 @@ class ICanBus
 
 // 获取CAN总线单例实例
 ICanBus &get_can_bus_instance();
-// 在 MX_CAN1_Init() 和 MX_CAN2_Init() 之后，从板级启动路径调用。
-// 与旧入口共享同一次初始化和启动。
-void initialize_classic_bus();
-
-// 只查找，不初始化硬件。未配置的端口返回 nullptr。
-ClassicCan::ICanPort *find_classic_port(CanDeviceId id);
 
 } // namespace HAL::CAN

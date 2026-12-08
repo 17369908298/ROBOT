@@ -40,10 +40,6 @@ class CanDevice : public ICanDevice
     void register_rx_callback(RxCallback callback) override;
     void trigger_rx_callbacks(const Frame &frame) override;
 
-    ClassicCan::TxResult send_classic(const ClassicCan::Frame &frame) override;
-    bool is_ready() const override;
-    bool register_classic_rx_callback(ClassicCan::RxCallback callback, void *context) override;
-
   private:
     static constexpr uint8_t MAX_RX_CALLBACKS = 4;
 
@@ -58,8 +54,6 @@ class CanDevice : public ICanDevice
 
     // 配置过滤器
     void configure_filter();
-    ClassicCan::TxResult enqueue(const Frame &frame);
-    ClassicCan::RxCallbacks classic_callbacks_;
 };
 
 } // namespace HAL::CAN

@@ -7,6 +7,12 @@ namespace HAL::CAN
 CanBus &CanBus::instance()
 {
     static CanBus instance;
+    // 懒汉模式：在第一次获取实例时初始化
+    if (!instance.initialized_)
+    {
+        instance.initialized_ = true;
+        instance.init();
+    }
     return instance;
 }
 
@@ -26,10 +32,6 @@ CanBus::CanBus()
 
 void CanBus::init()
 {
-    if (initialized_)
-        return;
-    initialized_ = true;
-
     // 初始化所有已注册的设备
     for (size_t i = 0; i < (size_t)CanDeviceId::MAX_DEVICES; ++i)
     {

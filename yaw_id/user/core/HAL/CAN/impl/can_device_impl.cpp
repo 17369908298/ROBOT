@@ -1,5 +1,4 @@
 #include "can_device_impl.hpp"
-#include <cstring>
 
 namespace HAL::CAN
 {
@@ -32,44 +31,10 @@ void CanDevice::start()
 
 bool CanDevice::send(const Frame &frame)
 {
-    return enqueue(frame) == ClassicCan::TxResult::Queued;
-}
-
-ClassicCan::TxResult CanDevice::send_classic(const ClassicCan::Frame &frame)
-{
-    if (!ClassicCan::valid(frame))
-        return ClassicCan::TxResult::InvalidFrame;
-    if (!is_ready())
-        return ClassicCan::TxResult::NotStarted;
-
-    Frame native{};
-    native.id = frame.id;
-    native.dlc = frame.dlc;
-    native.is_extended_id = frame.is_extended_id;
-    native.is_remote_frame = frame.is_remote_frame;
-    if (!frame.is_remote_frame)
-        std::memcpy(native.data, frame.data, frame.dlc);
-    return enqueue(native);
-}
-
-bool CanDevice::is_ready() const
-{
-    return handle_ != nullptr && HAL_CAN_GetState(handle_) == HAL_CAN_STATE_LISTENING;
-}
-
-bool CanDevice::register_classic_rx_callback(ClassicCan::RxCallback callback, void *context)
-{
-    const auto mask = __get_PRIMASK();
-    __disable_irq();
-    const bool registered = classic_callbacks_.add(callback, context);
-    __set_PRIMASK(mask);
-    return registered;
-}
-
-ClassicCan::TxResult CanDevice::enqueue(const Frame &frame)
-{
     if (HAL_CAN_GetTxMailboxesFreeLevel(handle_) == 0)
-        return ClassicCan::TxResult::QueueFull;
+    {
+        return false;
+    }
 
     CAN_TxHeaderTypeDef tx_header;
     tx_header.DLC = frame.dlc;
@@ -91,9 +56,12 @@ ClassicCan::TxResult CanDevice::enqueue(const Frame &frame)
 
     tx_header.TransmitGlobalTime = DISABLE;
 
-    return HAL_CAN_AddTxMessage(handle_, &tx_header, const_cast<uint8_t *>(frame.data), &temp_mailbox) == HAL_OK
-               ? ClassicCan::TxResult::Queued
-               : ClassicCan::TxResult::HardwareError;
+    if (HAL_CAN_AddTxMessage(handle_, &tx_header, const_cast<uint8_t *>(frame.data), &temp_mailbox) != HAL_OK)
+    {
+        return false;
+    }
+
+    return true;
 }
 
 bool CanDevice::receive(Frame &frame)
@@ -116,20 +84,6 @@ bool CanDevice::receive(Frame &frame)
     frame.is_extended_id = (rx_header.IDE == CAN_ID_EXT);
     frame.is_remote_frame = (rx_header.RTR == CAN_RTR_REMOTE);
 
-    if (!classic_callbacks_.empty())
-    {
-        ClassicCan::Frame classic;
-        classic.id = frame.id;
-        classic.dlc = frame.dlc;
-        classic.is_extended_id = frame.is_extended_id;
-        classic.is_remote_frame = frame.is_remote_frame;
-        if (ClassicCan::valid(classic))
-        {
-            if (!classic.is_remote_frame)
-                std::memcpy(classic.data, frame.data, classic.dlc);
-            classic_callbacks_.publish(classic);
-        }
-    }
     // 自动触发所有注册的回调函数
     trigger_rx_callbacks(frame);
 
