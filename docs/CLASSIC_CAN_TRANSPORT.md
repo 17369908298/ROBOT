@@ -2,6 +2,8 @@
 
 本批工作树从远程 main 的 `56856e592c3f3a8f09007400fee2a916dbfe94d2` 创建。`850edc5` 的分支内容未纳入本批。人工主工作区在启动前完成了外部备份及恢复验证。Git 范围为试点和本说明。
 
+`yaw_id` 的目录随后在 `52f76c7` 恢复到上述 `main` 基线。下面涉及其试点行为、源码和复跑命令的记录对应历史快照 `5a22a7a`。
+
 | 工程 | Keil 目标 | MCU | 当前接收配置和归属 |
 | --- | --- | --- | --- |
 | `yaw_id` | `YawId` | STM32F427IIHx | CAN1/FIFO0，CAN2/FIFO1。入口仍在应用的 HAL 回调，原处理路径可独立使用。 |
@@ -13,7 +15,7 @@
 
 - [Classic CAN 契约](../shared/classic_can.hpp) 只依赖标准 C++ 头。校验 0–8 字节 DLC、11 位标准 ID 和 29 位扩展 ID。`Queued` 表示控制器接收了请求。错误分别是未启动、非法帧、队列满和其他硬件错误。Bus-off 仍由各后端的诊断处理。
 - 每个端口有独立回调集合，注册传入回调和 context。回调以该端口为来源，帧的引用仅在回调期间有效。通过 context 匹配一组设备时仍需按端口及协议 ID 分发。
-- `yaw_id` 通过 `find_classic_port()` 无副作用地查找已配置的 bxCAN 端口。新代码可显式初始化，原应用继续沿用既有总线初始化入口。它复用原发送邮箱和唯一 FIFO 读取路径。旧布尔发送、旧回调，以及校准应用的时序和参数保持原样。 [bxCAN 接口](../yaw_id/user/core/HAL/CAN/interface/can_bus.hpp)
+- `yaw_id` 通过 `find_classic_port()` 无副作用地查找已配置的 bxCAN 端口。新代码可显式初始化，原应用继续沿用既有总线初始化入口。它复用原发送邮箱和唯一 FIFO 读取路径。旧布尔发送、旧回调，以及校准应用的时序和参数保持原样。 [bxCAN 接口](https://github.com/17369908298/ROBOT/blob/5a22a7a07174d60336e65e824f7c4df4ddb1ebd0/yaw_id/user/core/HAL/CAN/interface/can_bus.hpp)
 - `MC_02` 在未绑定的物理端口上以相同契约提供 FDCAN。`get_port()` 本身无启动副作用。注册完成后由板级代码检查 `start_port()`。ISR 退避和有界排空设计见 [MC_02 FDCAN 维护说明](../MC_02/user/core/HAL/FDCAN/README.md)。当前两份新 Keil 编译输入为 `fdcan_bus_impl.cpp` 和 `fdcan_device_impl.cpp`，原工程的 FDCAN 封装未被任何目标引用。 [MC_02 工程配置](../MC_02/MDK-ARM/tank_gimbal.uvprojx)
 - DM、DJI、LK 协议、MotorBase、应用状态机和实机映射属于后续批次。本批未让现役应用开始使用新接口。
 
@@ -49,7 +51,7 @@ Keil 使用 `-r <project> -t <target> -j0 -o <log>` 在各快照的工程目录�
 本次以原试点的 25 项未提交差异为改前基线。两个完整临时快照由父提交归档叠加原试点文件得到，改后快照再叠加本节列出的改动。日志和原始差异备份均在 `%TEMP%\classic-can-review-11c84437`。
 
 - **MC_02** 的 [drain_fifo0](../MC_02/user/core/HAL/FDCAN/impl/fdcan_device_impl.cpp#L99) 只有用完读帧预算后才再次查看 FIFO 并决定单 tick 退避。正常路径读到空即退出，继续留用启用中的 RF0N。恢复路径读到空时清除退避并恢复通知，让此间锁存的 RF0N 触发硬件入口。现有 HAL IRQ 先读取 `IR & IE`，再清除当次 RF0N 后调用用户回调。候选在恢复通知时没有清除后来锁存的 RF0N。恰好用完预算后仍有待处理帧会退避，读失败仍沿用原指数退避。工作计数包含已消费但未通过校验的帧。
-- **yaw_id** 的 [find_classic_port](../yaw_id/user/core/HAL/CAN/interface/can_bus.cpp#L20) 只查找端口。CAN3 和无效编号返回空指针，查询 CAN1/CAN2 也不配置或启动硬件。采用新接口的板级代码可在 `MX_CAN1_Init()` 和 `MX_CAN2_Init()` 后显式调用 [initialize_classic_bus](../yaw_id/user/core/HAL/CAN/interface/can_bus.cpp#L15)。原 `get_can_bus_instance()` 仍自动初始化，两条入口共用 [CanBus::init](../yaw_id/user/core/HAL/CAN/impl/can_bus_impl.cpp#L27) 的一次性标志。原应用的初始化顺序、邮箱、接收 FIFO 和回调路径保持。
+- **yaw_id** 的 [find_classic_port](https://github.com/17369908298/ROBOT/blob/5a22a7a07174d60336e65e824f7c4df4ddb1ebd0/yaw_id/user/core/HAL/CAN/interface/can_bus.cpp#L20) 只查找端口。CAN3 和无效编号返回空指针，查询 CAN1/CAN2 也不配置或启动硬件。采用新接口的板级代码可在 `MX_CAN1_Init()` 和 `MX_CAN2_Init()` 后显式调用 [initialize_classic_bus](https://github.com/17369908298/ROBOT/blob/5a22a7a07174d60336e65e824f7c4df4ddb1ebd0/yaw_id/user/core/HAL/CAN/interface/can_bus.cpp#L15)。原 `get_can_bus_instance()` 仍自动初始化，两条入口共用 [CanBus::init](https://github.com/17369908298/ROBOT/blob/5a22a7a07174d60336e65e824f7c4df4ddb1ebd0/yaw_id/user/core/HAL/CAN/impl/can_bus_impl.cpp#L27) 的一次性标志。原应用的初始化顺序、邮箱、接收 FIFO 和回调路径保持。
 - 两板回调注册时机沿用各自实现。MC_02 在显式启动前注册，启动后拒绝追加。yaw_id 在前台可于启动前或启动后注册 Classic CAN 回调，写入由原 PRIMASK 临界区保护。现役 yaw_id 应用继续在旧总线入口返回后注册旧回调。
 
 | 检查 | 改前 | 改后 |
@@ -71,7 +73,7 @@ pwsh -NoProfile -File yaw_id/tests/classic_can/check.ps1 -Output "$out/host-yaw"
 
 各主机目录包含 `run.cmd`、编译和运行日志及退出码。原样重建在各自快照的 MDK-ARM 目录运行 `UV4.exe -r tank_gimbal.uvprojx -t tank_gimbal -j0 -o <log>` 或 `UV4.exe -r Hero_gimbal.uvprojx -t YawId -j0 -o <log>`。两个工程的输出均留在快照目录。日志为 `{before,after}-{MC_02,yaw_id}-keil.log` 和对应退出码。ARM 探针的 `arm-{mc02,yaw}-{before,after}/` 中有实际 `armclang`、`armlink`、`fromelf` 参数、退出码、链接图及重定位。
 
-本次复审修改 MC_02 的 FDCAN 设备实现及现有主机夹具，修改 yaw_id 的 CAN 总线接口与单例实现四个文件，新增 [yaw_id 主机夹具](../yaw_id/tests/classic_can)，并更新本说明。现役 GIMBAL、CHASSIS、共享契约、应用、设备控制、Keil 项目及个人配置均与复审前一致。回退复审时以证据目录的 `previous.patch` 和 `original-files/` 为准，保留原试点差异。
+本次复审修改 MC_02 的 FDCAN 设备实现及现有主机夹具，修改 yaw_id 的 CAN 总线接口与单例实现四个文件，新增 [yaw_id 主机夹具](https://github.com/17369908298/ROBOT/tree/5a22a7a07174d60336e65e824f7c4df4ddb1ebd0/yaw_id/tests/classic_can)，并更新本说明。现役 GIMBAL、CHASSIS、共享契约、应用、设备控制、Keil 项目及个人配置均与复审前一致。回退复审时以证据目录的 `previous.patch` 和 `original-files/` 为准，保留原试点差异。
 
 ## MC_02 启动事务与诊断
 
@@ -156,3 +158,9 @@ ARM 实跑命令由日志目录中的 `arm-check.py` 记录。该脚本从各快
 ### Phase 3　工程与中断引用
 
 Keil 目标继续引用两个 FDCAN 后端源文件和现有 IRQ 源，沿用原有搜索路径。独立探针的链接图仍显示 HAL IRQ 调用 FIFO0 和 ErrorStatus 用户回调，现有 IRQ 对象保留三个 IT0 恢复入口的引用。Keil 在候选快照下运行 `UV4.exe -r tank_gimbal.uvprojx -t tank_gimbal -j0 -o <log>`，MDK 5.39.0.0 退出 2，报默认 ARM Compiler 5 不可用。见 `keil-tank_gimbal.log` 和对应退出码。完整固件和实机未验证。本批未增加生产启动、端口绑定或回调配置，也未实施后续 Phase 4–7。
+
+## MC_02 FDCAN HAL 配置复核
+
+配置核对采用参考仓库 `atat0819/2026_tank` 的固定提交 `e8809cfacf69ae995271f34f59d9e7a103ba488e`。参考工程的 `fdcan.c` 与当前提交的 `MC_02/Core/Src/fdcan.c` 一致，Git blob 均为 `6417a6c809b2e66d129c80c8e9163e92464342db`。 [参考配置](https://github.com/atat0819/2026_tank/blob/e8809cfacf69ae995271f34f59d9e7a103ba488e/tank_gimbal/Core/Src/fdcan.c)
+
+现有驱动保留原 HAL 接口和过滤策略。主机夹具覆盖队列满、启动与回滚失败、有界排空、读取失败退避、丢帧事件、Bus-Off 转换和端口隔离。配置文件一致性仅用于源码核对，实际接线与运行行为待实板验收。
