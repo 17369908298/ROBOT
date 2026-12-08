@@ -39,7 +39,7 @@ class FdcanDevice : public IFdcanDevice
     bool receive(Frame &frame) override;
     FDCAN_HandleTypeDef *get_handle() const override;
 
-    enum class RxResult { EmptyOrError, Rejected, Accepted };
+    enum class RxResult { Empty, Rejected, Accepted, ReadError };
     RxResult receive_one(Frame &frame);
 
     // 实现回调机制

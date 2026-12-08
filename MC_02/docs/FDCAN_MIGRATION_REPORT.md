@@ -1,70 +1,100 @@
-# MC_02 Classic CAN 迁移与验证
+# MC_02 Classic CAN 迁移与验收
 
-任务工作树为 `D:\RMCODE\SENTRY-worktrees\feat-mc02-fdcan-compat`，分支为 `codex/feat-mc02-fdcan-compat`。任务清单将基线及参数固定到远程 `main` 的 `56856e592c3f3a8f09007400fee2a916dbfe94d2`。本批交付未暂存、未提交。人工工作区保持干净，HEAD 和 Git 索引原字节复核一致。
+首轮迁移已提交并推送至 [7d3de32](https://github.com/17369908298/ROBOT/commit/7d3de32979aa146cd7b38f6b17da4a16fb857709)。本轮在同一任务工作树修复头文件搜索和 FIFO0 异常恢复。原 bxCAN 行为的对照基线为 [56856e5](https://github.com/17369908298/ROBOT/commit/56856e592c3f3a8f09007400fee2a916dbfe94d2)。完整 Keil 构建受既有工具链和 FreeRTOS 端口问题阻塞，实板项目待测。
 
-## 迁移边界
+## 架构与接收行为
 
-原 Keil `tank_gimbal` 目标声明 57 个文件，其中没有 `user/core` 编译单元。生成的 [main.c](../Core/Src/main.c) 在第 107–109 行调用三路 CubeMX 初始化，原 FDCAN 包装的单例首次访问还会初始化过滤器、启动三路。原 CAN 包装依赖本板不存在的 bxCAN `can.h`，无效逻辑 ID 会返回 CAN1。原 FDCAN 的无效物理 ID 会返回 FDCAN1。
+- 逻辑 CAN 保留 CAN1/2/3 API。应用按口显式绑定，注册回调，再调用初始化并检查启动结果。默认三路未绑定。CubeMX 的三路外设初始化照常执行。主机映射仅用于对照。 [逻辑 CAN 接口](../user/core/HAL/CAN/interface/can_bus.hpp) · [绑定实现](../user/core/HAL/CAN/impl/can_bus_impl.cpp)
+- Classic CAN 继续使用既有 FDCAN TX FIFO，发送返回值表示是否入队。FIFO0 仍为每路 16 个元素、每元素 8 字节。接收按本版 HAL 的原始 DLC 契约预留 64 字节，再验证格式、ID、帧类型和长度。默认过滤接受标准和扩展数据帧，拒绝远程帧。主机夹具直接注入远程头只验证转换。DM、DJI、LK 的帧格式、参数、路由、解析和 StateWatch 调用保持原样。 [FDCAN 实现](../user/core/HAL/FDCAN/impl/fdcan_device_impl.cpp) · [CubeMX 配置](../Core/Src/fdcan.c)
+- 内部读取结果区分 `Empty`、`Rejected`、`Accepted` 和 `ReadError`。成功读取后才分发合法帧，拒绝帧也占一次读取预算。每次 IRQ 最多处理 FIFO0 配置容量，代码上限 64 次，当前为 16 次。HAL 出错立即结束本轮。显式 `receive()` 继续返回布尔值。 [接收结果](../user/core/HAL/FDCAN/impl/fdcan_device_impl.hpp)
 
-| 职责 | 当前实现 |
-| --- | --- |
-| 逻辑口绑定 | [can_bus.hpp](../user/core/HAL/CAN/interface/can_bus.hpp) 第 43 行公开 `bind_fdcan`。[can_bus_impl.cpp](../user/core/HAL/CAN/impl/can_bus_impl.cpp) 第 12–34 行检查 ID、拒绝重复占用物理口和改绑。单例访问及绑定均无 HAL 启动动作。 |
-| 启动与发送 | [can_device_impl.cpp](../user/core/HAL/CAN/impl/can_device_impl.cpp) 第 30–67 行保持 BSP 调用和帧字段，使用原 FDCAN TX FIFO。原 `mailbox` 在 bxCAN 里只是 HAL 写回到局部变量的输出，兼容层 marker 固定为 0。FDCAN 在 [fdcan_device_impl.cpp](../user/core/HAL/FDCAN/impl/fdcan_device_impl.cpp) 第 34–81 行按口显式启动、检查调用结果、校验长度和 ID。发送成功仅表示 HAL 接受队列项。 |
-| 读取与分发 | [fdcan_device_impl.cpp](../user/core/HAL/FDCAN/impl/fdcan_device_impl.cpp) 第 88–126 行先提供可容纳 64 字节的缓冲区，按本版 HAL 的未移位 DLC 校验 Classic CAN 帧和 ID。只对通过检查的帧调用已有 FDCAN 回调，兼容层再转换并分发一次。[fdcan_rx.cpp](../user/fdcan_rx.cpp) 是唯一用户 FIFO0 回调。 |
-| 电机与工程 | [DjiMotor.hpp](../user/core/BSP/Motor/Dji/DjiMotor.hpp) 去掉单条无用的 bxCAN 头引用。DM、DJI、LK 的报文、解析、参数、逻辑 ID 和 LK 路由保持。原 bxCAN 原生头解码和句柄入口没有调用者，`can_device.cpp` 随该辅助函数移除。`tank_gimbal.uvprojx` 第 447 行开始的组新增 9 个 C++ 单元，包含原 StateWatch，复用既有工程设置。 |
+### 中断、退避和诊断
 
-MC_02 未获得原理图、收发器连接器对应表或实际接线证据。CAN1、CAN2、CAN3 默认均未绑定，没有生产路径启动 FDCAN 收发，CubeMX 原外设初始化照常执行。主机夹具的 CAN1→FDCAN1、CAN2→FDCAN2 只用于对照。GPIO 复用和位时序不足以确认接线。待确认实际物理口后，用户初始化应先绑定、注册回调，再调用 `init()` 和检查 `start()`。
+1. HAL 在调用 FIFO0 回调前先清 RF0N。读取失败或预算用完仍有积压时，软件按物理口暂时屏蔽 RF0N，保留其他通知。后续恢复不依赖新帧到达。 [H7 HAL IRQ](../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_fdcan.c)
+2. 默认任务在原 `osDelay(1)` 前扫描三个口，到期时挂起该口 IT0。一口最多保留一个恢复请求。现有 tick 为 1000 Hz，退避量按任务轮次数计算，实际延迟取决于调度。连续失败按 1、2、4、8、16、32 轮退避，然后维持 32 轮，成功读取即复位。仅预算耗尽时等待一轮。 [默认任务](../Core/Src/freertos.c) · [FreeRTOS 配置](../Core/Inc/FreeRTOSConfig.h) · [Arm CMSIS NVIC](https://arm-software.github.io/CMSIS_6/main/Core/group__NVIC__gr.html)
+3. 三路 IT0 先调用 HAL，再处理软件恢复请求。FIFO 读取、BSP 回调和更新时间仍在 ISR。排空后重开 RF0N，恢复期间到来的新帧可用锁存的 RF0N 发出后续通知，空通知不分发。现有三路 IT0/IT1 抢占优先级均为 5，任务用短 PRIMASK 临界区保护状态与 pending。ISR 恢复路径无动态分配、阻塞、RTOS 调用或日志。 [IRQ 入口](../Core/Src/stm32h7xx_it.c) · [恢复实现](../user/fdcan_rx.cpp)
+4. 每口提供 32 位接受、拒绝、HAL 读取失败和完成延迟排空计数，按模回绕，仅覆盖 FIFO0 IRQ 路径。未启用 RF0L 中断或新计数。实板单独观察 FIFO Lost Message 和抓包。软件可继续处理仍留在 FIFO 的帧，持续故障期间 FIFO 超容量时硬件仍可能丢帧。 [诊断接口](../user/fdcan_rx.h)
 
-## 中断边界
+### 工程搜索路径
 
-[生成的 FDCAN 配置](../Core/Src/fdcan.c) 第 59、107、155 行为每路设置 16 个 FIFO0 元素，第 60、108、156 行维持八字节 RAM 元素。三路现有 IT0/IT1 向量继续调用 HAL。在 [H7 HAL 源码](../Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_fdcan.c) 第 245、3093 行，HAL 依 DLC 解码写入最多 64 字节。第 5407–5417 行先清除对应中断标志，再调用用户回调。回调排空最多一个 FIFO 容量，拒绝的帧也计入预算。正常读取时，清除 RF0N 之前已经在 FIFO 的帧均落在这次容量预算内。预算耗尽仍在队列中的帧只能是随后到达的帧，由后续 RF0N 接续处理。HAL 读取出错时本次立即退出，队列需由随后有效中断或维修流程接续。主机测试模拟了新帧在处理期间到达与后续回调，芯片 IRQ 重入时序和真实负载待实测。
+旧主机配置实测编译退出 0。`/showIncludes` 显示 `MC_02\MDK-ARM\../user/core/BSP/Common/StateWatch/state_watch.hpp`，确认目标头由工程目录间接解析。新脚本指定 `/I<board>\user`，两份日志显示各自快照的 `MC_02\user\../user/core/BSP/Common/StateWatch/state_watch.hpp`。BSP 头文件写法保留。Keil `Cads`、`Aads` 均添加 `..;../user;../user/core`。既有 `Application/User/FDCAN` 组的 9 个 C++ 文件实际生成 9 个目标文件。 [主机脚本](../tests/fdcan/check.ps1) · [Keil 工程](../MDK-ARM/tank_gimbal.uvprojx)
 
-继承原 FDCAN 过滤意图，运行时初始化把标准/扩展数据送到 FIFO0 并拒收远程帧。驱动可表达 Classic CAN 远程发送及接收头语义。测试桩注入远程接收头只验证帧转换，实际默认过滤下远程帧不会进入 FIFO。
+## 验证结果
 
-## 执行结果
+证据位于 `%TEMP%\sentry-mc02-recovery-b5f3aeed`。改前从 `56856e5` 归档，改后从 `7d3de32` 单独归档并覆盖本批源码和夹具。主机两边共用候选测试夹具、输入和断言，生产头文件与实现分别来自各自源码快照。ARM 探针从候选快照读取 Keil 文件组、头文件路径和生产源。Keil 每次使用独立源码和构建输出，`RunUserProg2` 的命令为空。
 
-证据根目录为 `%TEMP%\sentry-mc02-fdcan`。改前基线从固定 Git SHA 归档，改后从同一个归档加工作树白名单覆盖。以下为在同一机器上的实际执行，未连接板卡。
-
-| 验证 | 结果 | 日志 |
+| 验收 | 状态 | 证据 |
 | --- | --- | --- |
-| Keil 原设置，改前和改后 | 两次退出 2。MDK 5.39.0.0 报默认 ARM Compiler 5 未安装。基线归档还缺少受根忽略规则覆盖的 `startup_stm32h723xx.s`。 | `before-as-tracked.log`、`after-as-tracked.log` |
-| Arm Compiler 6.21 全量兼容尝试，改前和改后 | 两次退出 2。分别 161 错误及 2250/2844 警告。按日志文本比较，两边含 `error:` 的 164 条日志记录一致，失败来自既有 FreeRTOS RVDS 端口等基线问题，如 `__forceinline`。新增的九个项目单元生成对象。未生成完整目标，无法比较固件尺寸或执行目标验收。 | `before-ac6.log`、`after-ac6.log` |
-| MSVC 19.44.35217.0 x64，AddressSanitizer，改前和改后 | 两次编译和两次运行均退出 0，最终编译输出无警告，ASan 无报错。四条发送帧及一条反馈轨迹的原始输出逐字节相同。 | `host/{before,after}/compile.log`、`run.log`、`run.stderr.log` 和各退出码 |
-| Arm Compiler 6.21 独立链接探针 | 编译和链接均退出 0，链接诊断为空。实际项目编出的兼容层、StateWatch 与真实 HAL 对象一起链接。映射表包含强 `HAL_FDCAN_RxFifo0Callback`、真实 `HAL_FDCAN_IRQHandler` 和 `StateWatch::UpdateLastTime()`。探针只用于链接验证。 | `arm-probe/compile.log`、`link.log`、`probe.map`、`compile.args.txt`、`link.args.txt` |
+| A1 Git 安全 | 通过 | 两个工作树起始干净。原任务 HEAD 与索引内容保留，人工工作区仍在 `56856e5`。 |
+| A2 IncludePath | 通过 | MSVC 19.44.35217.0 x64 的旧路径对照和修订后的两份编译均退出 0。Arm Compiler 6.21 `-H` 显示候选快照路径。见 `host-legacy-include/compile.log`、`host-acceptance/{before,after}/compile.log`、`arm-final/*.log`。 |
+| A3 BSP 收发对照 | 通过 | 两次编译、两次运行均退出 0，编译无警告，ASan 无报错。四条发送帧和一条 DM、DJI、LK 反馈轨迹逐字节一致，SHA-256 `f770f2d8029356fcbf4d212d29eba27a34a42d8ea26ac6ed1253b061bfe9eb40`。见 `host-acceptance/{before,after}/run.log`、`run.stderr.log`、`compile.exit`、`run.exit`。 |
+| A4 FIFO0 及既有回归 | 主机通过 | 覆盖逻辑映射、无效 ID/句柄、重复绑定和注册、启动回滚、TX FIFO 忙、标准/扩展、远程/数据、DLC、无效帧、16 帧预算和顺序。 |
+| A5 读取失败恢复 | 主机通过 | 无新帧时重试，原帧精确分发一次。持续失败退避到 32 轮，解除后恢复且没有重复挂起。 |
+| A6 ISR 边界 | 主机和对象检查通过 | 验证回调在模拟 ISR 内、任务仅挂起 IRQ、每次入口处理有界。真实 IRQ 对象中的三个 IT0 入口调用顺序均为 HAL 在前、恢复在后。板上耗时待测。见 `arm-final/irq-relocations.log`。 |
+| A7 多路隔离 | 主机通过 | FDCAN1 重试期间 FDCAN2 正常接收，FDCAN3 保持未绑定、未启动、计数为零。无效句柄无回退。 |
+| A8 ARM 链接 | 通过 | Arm Compiler 6.21 编译和链接均退出 0，链接日志为空。真实 HAL、兼容层及 StateWatch 进入探针。映射表唯一有效 FIFO0 回调来自 `fdcan_rx.o`。`fromelf` 确认应用强符号与 HAL 弱符号。见 `arm-final/verified-symbols.txt`、`probe.map`、`*-symbols.log` 和 `*.exit`。 |
+| A9 完整 Keil | 受阻 | MDK 5.39.0.0 原设置均退出 2，缺 ARM Compiler 5。临时 AC6 对照也均退出 2，Keil 两侧均有 161 个错误，含 `error:` 的 164 条日志记录及次数相同，主要为 FreeRTOS RVDS 的 `__forceinline` 等问题，`freertos.c` 也受阻。候选 9 个兼容层对象、真实 IRQ 与真实 HAL 对象已生成。没有完整固件 AXF 或可比较的固件资源与静态栈结果。见 `keil-{base,candidate}-original.log`、`keil-base-ac6.log`、`keil-candidate-ac6-final.log` 和同名 `.exit`。 |
+| A10 文档 | 已更新 | 本报告记录实现、复跑、实板清单和回退。 |
+| A11 实板验收 | 待实测 | 初始化、收发链路、异常恢复、实际电机反馈、IRQ 占用待测。 |
 
-基线兼容构建采用同目录历史项目 `D:\RMCODE\2026_tank\tank_gimbal\MDK-ARM\startup_stm32h723xx.s`。该项目与 MC_02 的 `fdcan.c` 和 HAL FDCAN 源原始 SHA-256 相同，Cube 固件版本同为 1.12.1。历史启动文件与同一历史项目的 Arm CMSIS 模板仅在栈/堆大小上有可见差异。使用实际历史工程文件，仅复制到两个临时构建目录，SHA-256 为 `73781bf845378803e9b8c61afb4af7b6b617f3967eac353ee4744d9181df1e10`。当前 Git 基线缺失该文件，尚不能证明其曾使用同一启动字节或相同栈/堆配置。临时工程再加入与历史工程一致的 `pArmCC`、`pCCUsed` 和 `uAC6` 选择工具链。未调整 RVDS 端口、优化、链接布局或 AfterMake。原工程 `RunUserProg2=1` 的命令串为空，构建输出位于各快照的 `MDK-ARM/tank_gimbal/`。
+固定轨迹如下，三个 StateWatch 时间戳均为 42。
 
-### 固定样本
-
-```text
+~~~text
 TX CAN2 201 8 00 00 80 3F 00 00 00 00
 TX CAN1 200 8 FF 85 00 00 00 00 00 00
 TX CAN2 141 8 A1 00 00 00 9C FF 00 00
 TX CAN1 142 8 A1 00 00 00 C8 00 00 00
 RX ticks 42 42 42, angles 0x1.67e39e0000000p-9 0x1.7016000000000p+5 0x1.9992000000000p+4
-```
+~~~
 
-轨迹 SHA-256 为 `f770f2d8029356fcbf4d212d29eba27a34a42d8ea26ac6ed1253b061bfe9eb40`。夹具用改前实际 bxCAN 包装和改后实际 FDCAN 包装，统一链接实际 DM、DJI、LK 模板及 StateWatch。候选还运行未绑定和无效口、重复绑定和重复回调、启动通知回退、队列繁忙、标准和扩展 ID 上限、DLC 0/8/超限、远程帧、两种 DLC 15 触发 64 字节 HAL 写入、拒绝帧后继续、ISR 单次最多读取 16 帧、下一次入口处理新帧、HAL 读取失败及轮询仅分发一次。测试文件均位于 [tests/fdcan](../tests/fdcan)。
+### 复跑命令
 
-新夹具校准保留在证据目录。最初 MSVC 报 ArmClang 内建字节交换名称缺失，改用主机夹具内的 MSVC 同义内建。第一次样本断言错误地预期 DM 速度帧 DLC 为 4，实际原方法发送 8，按基线修正了夹具。第一次 ARM 链接探针缺少候选对象使用的短枚举和短 `wchar_t` 设置，补齐探针编译选项后链接成功。
+`$before` 和 `$after` 是上述独立快照的仓库根目录，`$out` 为日志根目录。完整参数由主机 `run.cmd` 与 ARM `*.args.json` 留存。
 
-### 复跑
+~~~powershell
+pwsh -NoProfile -File "$after\MC_02\tests\fdcan\check.ps1" -Baseline "$before\MC_02" -Candidate "$after\MC_02" -Output "$out\host-acceptance"
+pwsh -NoProfile -File "$after\MC_02\tests\fdcan\check_arm.ps1" -Candidate "$after\MC_02" -ArmBin 'D:\ARM\ARMCLANG\bin' -Output "$out\arm-final"
+# 在各独立快照的 MC_02\MDK-ARM 目录执行
+Start-Process 'D:\UV4\UV4.exe' -ArgumentList '-r tank_gimbal.uvprojx -t tank_gimbal -j0 -o build.log' -WindowStyle Hidden -PassThru -Wait
+~~~
 
-从固定 SHA 各导出一个完整快照，再将候选文件覆盖到第二份快照。下例的 `before` 和 `after` 指各自的快照根目录。
+- ARM 探针使用 `--target=arm-arm-none-eabi -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -fshort-wchar -fshort-enums -DUSE_HAL_DRIVER -DSTM32H723xx`，C++ 用 `-std=c++17`。探针提供入口、三个句柄和固定 tick，链接真实 FDCAN HAL 和候选实现。实际 `stm32h7xx_it.c` 单独编译并验证每个 IT0 入口的句柄和调用顺序。由于 `armlink` 在消除未用节前检查所有未定义符号，探针按对象分开检查，避免加入整板 IRQ 的 DMA、串口和 USB 依赖。 [ARM 脚本](../tests/fdcan/check_arm.ps1) · [Arm 对 L6218E 的说明](https://support.arm.com/documentation/109446/latest/Linker-Errors-and-Warnings/List-of-the-armlink-error-and-warning-messages)
+- Keil 的 AC6 对照仅在两份临时副本设置 `pArmCC`、`pCCUsed` 和 `uAC6`，并复制同一历史项目的 `D:\RMCODE\2026_tank\tank_gimbal\MDK-ARM\startup_stm32h723xx.s`，SHA-256 为 `73781bf845378803e9b8c61afb4af7b6b617f3967eac353ee4744d9181df1e10`。该历史项目的 `fdcan.c` 和 HAL FDCAN 源文件与本项目哈希相同，Cube 固件版本皆为 1.12.1。本 Git 基线缺少启动汇编，原工程的启动字节和栈/堆配置仍待确认。工作树中的编译器、启动、FreeRTOS 端口、链接和优化设置保持原样。
 
-```powershell
-pwsh -NoProfile -File .\MC_02\tests\fdcan\check.ps1 -Baseline "$before\MC_02" -Candidate "$after\MC_02" -Output "$out\host"
-# 分别在两个快照各自的 MC_02/MDK-ARM 目录执行
-Start-Process D:\UV4\UV4.exe -ArgumentList '-r tank_gimbal.uvprojx -t tank_gimbal -j0 -o build.log' -WindowStyle Hidden -Wait -PassThru
-```
+## 独立实板验收清单
 
-ARM 探针对 [arm_link_probe.cpp](../tests/fdcan/arm_link_probe.cpp) 运行 `armclang --target=arm-arm-none-eabi -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -std=c++17 -fshort-wchar -fshort-enums -DUSE_HAL_DRIVER -DSTM32H723xx -c`。添加候选 `MC_02`、`MDK-ARM`、`Core/Inc`、HAL Inc、CMSIS Device Include 和 CMSIS Include 到搜索路径。使用 `armlink --entry=mc02_link_probe --info=sizes --map --symbols --output probe.axf`，输入探针对象、九个候选新增工程对象和 `stm32h7xx_hal_fdcan.o`。实跑的完整参数列表位于 `arm-probe`。该探针生成的 AXF SHA-256 为 `68ed10560f626b13c3407166f1ca917fd58fae76b3093377c621f014105549c3`，用于识别本机验证产物。
+| 外设 | MCU RX | MCU TX |
+| --- | --- | --- |
+| FDCAN1 | PD0 | PD1 |
+| FDCAN2 | PB5 | PB6 |
+| FDCAN3 | PD12 | PD13 |
 
-## 改动白名单与回退
+这些引脚来自 CubeMX。外部收发器型号、使能引脚、CANH/CANL 接口、终端和设备的实际逻辑映射均待原理图或实物确认。名义位率为 1 Mbit/s，实际波形待测。 [CubeMX 工程](../tank_gimbal.ioc)
 
-- `MC_02/MDK-ARM/tank_gimbal.uvprojx`、`MC_02/user/fdcan_rx.cpp`、`MC_02/user/core/BSP/Motor/Dji/DjiMotor.hpp`。
-- `MC_02/user/core/HAL/CAN/` 内的说明、`impl/can_{bus,device}_impl.{cpp,hpp}`、`interface/can_bus.{cpp,hpp}`、`interface/can_device.hpp` 及移除的 `interface/can_device.cpp`。
-- `MC_02/user/core/HAL/FDCAN/` 内的说明、`impl/fdcan_bus_impl.{cpp,hpp}`、`impl/fdcan_device_impl.{cpp,hpp}`、`interface/fdcan_device.hpp`。
-- `MC_02/tests/fdcan/` 内的两个夹具、三个桩头和一个 PowerShell 入口，以及本报告。
+- [ ] 初始化。先在隔离总线上使用分析仪，确认三路 CubeMX 初始化、收发器使能与端接。按实物证据逐一绑定并注册回调，检查过滤、启动结果和未绑定口状态。
+- [ ] 发送。抓取不同标准 ID 的 8 字节数据帧和连续发送流，核对 ID、DLC、数据及顺序。记录 TX FIFO 满、HAL 发送失败时的返回值。
+- [ ] 接收。抓取标准帧、连续帧、DLC 0/8 边界和无效帧，复核 FIFO0 IRQ、回调次数、顺序和两路独立接收。
+- [ ] 异常。在隔离诊断配置下检查 FIFO 满/Lost Message、单次及持续 HAL 读取失败、解除后无新帧恢复。记录 IRQ 占用、各口统计和总线抓包。
+- [ ] 电机 BSP。在经授权的独立电机测试台采集一组指令与反馈，记录在线状态、反馈戳、连续运行和通信异常前后的状态。附 CAN 抓包及示波器或逻辑分析仪记录。
 
-回退时先核对这份白名单，再在任务工作树逐路径还原本批的跟踪文件并移走本批新增文件。人工主工作区、生成层、协议、控制代码、两板板级库、Keil 个人配置和启动文件都在回退范围之外。机器可核对的原始及候选内容指纹位于证据根目录的 `scope-sha256.json`。
+## 本轮文件与回退
+
+| 状态 | 文件 | 职责与接口 |
+| --- | --- | --- |
+| 修改 | `Core/Src/freertos.c` | 默认任务调用调度入口，任务接口和周期照旧。 |
+| 修改 | `Core/Src/stm32h7xx_it.c` | 三路 IT0 的 USER CODE 尾部调用恢复，保留 IRQ 签名。 |
+| 修改 | `MDK-ARM/tank_gimbal.uvprojx` | 显式设置 Cads/Aads 头文件路径。 |
+| 修改 | `user/core/HAL/FDCAN/impl/fdcan_device_impl.hpp` | 内部 `RxResult` 区分四种结果，保留公开驱动 API。 |
+| 修改 | `user/core/HAL/FDCAN/impl/fdcan_device_impl.cpp` | 区分空 FIFO 和 HAL 读取错误，保留布尔接收接口。 |
+| 修改 | `user/fdcan_rx.cpp` | 每个物理口有界恢复、退避和统计，保留强 FIFO0 回调签名。 |
+| 新增 | `user/fdcan_rx.h` | 板内 C/C++ 调度入口及物理端口诊断接口。 |
+| 修改 | `tests/fdcan/check.ps1` | 显式主机 include、详细日志和隔离根目录检查。 |
+| 修改 | `tests/fdcan/fdcan.h` | 主机夹具添加 CMSIS/NVIC 和 RF0N 测试桩。 |
+| 修改 | `tests/fdcan/host.cpp` | 模拟 IRQ、读取失败、16 帧预算、状态隔离和恢复。 |
+| 修改 | `tests/fdcan/arm_link_probe.cpp` | 触达三路恢复和诊断入口。 |
+| 新增 | `tests/fdcan/check_arm.ps1` | 参数化 ARM 编译、链接、强弱符号和 IRQ 重定位检查。 |
+| 修改 | `docs/FDCAN_MIGRATION_REPORT.md` | 记录实际验收和回退。 |
+
+- Branch 为 `codex/feat-mc02-fdcan-compat`，本轮修复前的 HEAD 为 `7d3de32979aa146cd7b38f6b17da4a16fb857709`。
+- Working tree 位于 `D:\RMCODE\SENTRY-worktrees\feat-mc02-fdcan-compat`。验收时有 11 个已跟踪文件修改和 2 个新增文件，索引为空。文件见上表，无删除。
+- 回退已提交的二次修复时，先核对并备份相关工作区差异，再用 `git revert` 撤销本轮提交。首轮迁移保留在父提交 `7d3de32`。

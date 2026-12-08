@@ -89,7 +89,7 @@ FdcanDevice::RxResult FdcanDevice::receive_one(Frame &frame)
 {
     if (!active_ || HAL_FDCAN_GetRxFifoFillLevel(handle_, fifo_) == 0)
     {
-        return RxResult::EmptyOrError;
+        return RxResult::Empty;
     }
 
     FDCAN_RxHeaderTypeDef header{};
@@ -97,7 +97,7 @@ FdcanDevice::RxResult FdcanDevice::receive_one(Frame &frame)
     alignas(uint32_t) uint8_t payload[64];
     if (HAL_FDCAN_GetRxMessage(handle_, fifo_, &header, payload) != HAL_OK)
     {
-        return RxResult::EmptyOrError;
+        return RxResult::ReadError;
     }
 
     const bool extended = header.IdType == FDCAN_EXTENDED_ID;

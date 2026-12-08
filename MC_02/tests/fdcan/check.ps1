@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Baseline = (Resolve-Path -LiteralPath $Baseline).Path
 $Candidate = (Resolve-Path -LiteralPath $Candidate).Path
+if ($Baseline -ieq $Candidate) { throw 'Baseline and candidate must use different source snapshots.' }
 $fixture = (Resolve-Path -LiteralPath $PSScriptRoot).Path
 $Output = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $sources = @(
@@ -27,8 +28,8 @@ foreach ($phase in 'before', 'after') {
     $root = if ($isBefore) { $Baseline } else { $Candidate }
     $phaseSources = if ($isBefore) { $sources + 'user/core/HAL/CAN/interface/can_device.cpp' } else { $sources + $fdcanSources }
     $dir = (New-Item -ItemType Directory -Force -Path (Join-Path $Output $phase)).FullName
-    $compilerArgs = @('/nologo', '/std:c++17', '/EHsc', '/Od', '/Zi', '/utf-8', '/fsanitize=address', '/D_USE_MATH_DEFINES',
-        ('/I"{0}"' -f $fixture), ('/I"{0}"' -f $root), ('/I"{0}\MDK-ARM"' -f $root))
+    $compilerArgs = @('/nologo', '/std:c++17', '/EHsc', '/Od', '/Zi', '/utf-8', '/fsanitize=address', '/D_USE_MATH_DEFINES', '/showIncludes',
+        ('/I"{0}"' -f $fixture), ('/I"{0}"' -f $root), ('/I"{0}\user"' -f $root))
     if ($isBefore) { $compilerArgs += '/DBASELINE' }
     $compilerArgs += ('"{0}"' -f (Join-Path $fixture 'host.cpp'))
     $compilerArgs += @($phaseSources | ForEach-Object { '"{0}"' -f (Join-Path $root $_) })

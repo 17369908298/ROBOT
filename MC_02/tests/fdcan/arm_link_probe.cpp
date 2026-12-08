@@ -1,5 +1,6 @@
 // Standalone ARM link probe. This translation unit is never included in tank_gimbal.
-#include "fdcan.h"
+#include "fdcan_rx.h"
+#include "stm32h7xx_it.h"
 #include "user/core/BSP/Motor/DM/DmMotor.hpp"
 #include "user/core/BSP/Motor/Dji/DjiMotor.hpp"
 #include "user/core/BSP/Motor/LK/Lk_motor.hpp"
@@ -31,5 +32,13 @@ extern "C" void mc02_link_probe()
     dm.Parse(frame);
     dji.Parse(frame);
     lk.Parse(frame);
-    HAL_FDCAN_IRQHandler(&hfdcan1);
+    mc02_fdcan_rx_poll();
+    FDCAN_HandleTypeDef *handles[]{&hfdcan1, &hfdcan2, &hfdcan3};
+    for (auto *handle : handles)
+    {
+        HAL_FDCAN_IRQHandler(handle);
+        mc02_fdcan_rx_recover_irq(handle);
+    }
+    Mc02FdcanRxStats stats{};
+    mc02_fdcan_rx_get_stats(&hfdcan1, &stats);
 }

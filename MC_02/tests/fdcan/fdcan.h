@@ -51,3 +51,13 @@ HAL_StatusTypeDef HAL_FDCAN_AddMessageToTxFifoQ(FDCAN_HandleTypeDef *, const FDC
 uint32_t HAL_FDCAN_GetRxFifoFillLevel(FDCAN_HandleTypeDef *, uint32_t);
 HAL_StatusTypeDef HAL_FDCAN_GetRxMessage(FDCAN_HandleTypeDef *, uint32_t, FDCAN_RxHeaderTypeDef *, uint8_t *);
 extern "C" void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *, uint32_t);
+
+// Only the platform registers/interrupt controller are simulated.
+enum IRQn_Type { FDCAN1_IT0_IRQn = 19, FDCAN2_IT0_IRQn = 20, FDCAN3_IT0_IRQn = 159 };
+uint32_t __get_PRIMASK();
+void __disable_irq();
+void __set_PRIMASK(uint32_t);
+void NVIC_SetPendingIRQ(IRQn_Type);
+void test_set_fifo0_notification(FDCAN_HandleTypeDef *, bool);
+#define __HAL_FDCAN_DISABLE_IT(handle, event) test_set_fifo0_notification((handle), false)
+#define __HAL_FDCAN_ENABLE_IT(handle, event) test_set_fifo0_notification((handle), true)
