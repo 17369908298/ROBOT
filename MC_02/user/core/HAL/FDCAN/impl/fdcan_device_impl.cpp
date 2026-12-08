@@ -5,40 +5,94 @@
 namespace HAL {
 namespace FDCAN {
 
-FdcanDevice::FdcanDevice(FDCAN_HandleTypeDef &handle, IRQn_Type irq) : handle_(handle), irq_(irq)
+static_assert(FDCAN_DLC_BYTES_0 == 0U && FDCAN_DLC_BYTES_1 == 1U && FDCAN_DLC_BYTES_2 == 2U &&
+              FDCAN_DLC_BYTES_3 == 3U && FDCAN_DLC_BYTES_4 == 4U && FDCAN_DLC_BYTES_5 == 5U &&
+              FDCAN_DLC_BYTES_6 == 6U && FDCAN_DLC_BYTES_7 == 7U && FDCAN_DLC_BYTES_8 == 8U,
+              "MC_02 requires the unshifted STM32H7 Classic CAN DLC encoding");
+
+FdcanDevice::FdcanDevice(FDCAN_HandleTypeDef &handle, IRQn_Type irq0, IRQn_Type irq1)
+    : handle_(handle), irq0_(irq0), irq1_(irq1)
 {
 }
 
 bool FdcanDevice::start()
 {
-    if (started_)
-        return true;
+    const auto mask = __get_PRIMASK();
+    __disable_irq();
+    const auto state = diagnostics_.state;
+    if (state != StartState::NotStarted && state != StartState::RetryableFailure)
+    {
+        __set_PRIMASK(mask);
+        return state == StartState::Ready;
+    }
+
+    // Both IRQ handlers enter the same HAL dispatcher. Preserve pending flags.
+    const bool irq0_enabled = NVIC_GetEnableIRQ(irq0_) != 0U;
+    const bool irq1_enabled = NVIC_GetEnableIRQ(irq1_) != 0U;
+    NVIC_DisableIRQ(irq0_);
+    NVIC_DisableIRQ(irq1_);
+    diagnostics_.state = StartState::Starting;
+    __set_PRIMASK(mask);
+
+    const auto error = start_hardware();
+    // This HAL rejects notification before writing IE if its state is invalid.
+    // Only a successful Start followed by notification failure requires Stop.
+    const bool rollback_failed = error == StartError::Notification && HAL_FDCAN_Stop(&handle_) != HAL_OK;
+    const auto finish_mask = __get_PRIMASK();
+    __disable_irq();
+    if (error != StartError::None)
+        diagnostics_.last_start_error = error;
+    if (rollback_failed)
+        diagnostics_.state = StartState::RollbackFailed;
+    else
+    {
+        diagnostics_.state = error == StartError::None ? StartState::Ready : StartState::RetryableFailure;
+        if (irq0_enabled)
+            NVIC_EnableIRQ(irq0_);
+        if (irq1_enabled)
+            NVIC_EnableIRQ(irq1_);
+    }
+    __set_PRIMASK(finish_mask);
+    return error == StartError::None;
+}
+
+StartError FdcanDevice::start_hardware()
+{
     if (handle_.Init.RxFifo0ElmtsNbr == 0 || handle_.Init.StdFiltersNbr == 0 ||
         handle_.Init.FrameFormat != FDCAN_FRAME_CLASSIC)
-        return false;
+        return StartError::InvalidConfiguration;
 
     FDCAN_FilterTypeDef filter{};
     filter.IdType = FDCAN_STANDARD_ID;
     filter.FilterType = FDCAN_FILTER_MASK;
     filter.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
-    if (HAL_FDCAN_ConfigFilter(&handle_, &filter) != HAL_OK ||
-        HAL_FDCAN_ConfigGlobalFilter(&handle_, FDCAN_ACCEPT_IN_RX_FIFO0, FDCAN_ACCEPT_IN_RX_FIFO0,
-                                    FDCAN_REJECT_REMOTE, FDCAN_REJECT_REMOTE) != HAL_OK ||
-        HAL_FDCAN_Start(&handle_) != HAL_OK)
-        return false;
+    if (HAL_FDCAN_ConfigFilter(&handle_, &filter) != HAL_OK)
+        return StartError::Filter;
+    if (HAL_FDCAN_ConfigGlobalFilter(&handle_, FDCAN_ACCEPT_IN_RX_FIFO0, FDCAN_ACCEPT_IN_RX_FIFO0,
+                                    FDCAN_REJECT_REMOTE, FDCAN_REJECT_REMOTE) != HAL_OK)
+        return StartError::GlobalFilter;
+    if (HAL_FDCAN_Start(&handle_) != HAL_OK)
+        return StartError::Start;
 
-    started_ = true;
-    if (HAL_FDCAN_ActivateNotification(&handle_, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0) == HAL_OK)
-        return true;
-
-    started_ = false;
-    HAL_FDCAN_Stop(&handle_);
-    return false;
+    constexpr uint32_t events = FDCAN_IT_RX_FIFO0_NEW_MESSAGE | FDCAN_IT_RX_FIFO0_MESSAGE_LOST | FDCAN_IT_BUS_OFF;
+    return HAL_FDCAN_ActivateNotification(&handle_, events, 0) == HAL_OK
+               ? StartError::None
+               : StartError::Notification;
 }
 
 bool FdcanDevice::is_ready() const
 {
-    return started_;
+    return diagnostics_.state == StartState::Ready;
+}
+
+PortDiagnostics FdcanDevice::diagnostics() const
+{
+    const auto mask = __get_PRIMASK();
+    __disable_irq();
+    const PortDiagnostics snapshot{diagnostics_.state, diagnostics_.last_start_error, diagnostics_.rx_read_errors,
+                                  diagnostics_.fifo0_lost_events, diagnostics_.bus_off_transitions};
+    __set_PRIMASK(mask);
+    return snapshot;
 }
 
 ClassicCan::TxResult FdcanDevice::send_classic(const ClassicCan::Frame &frame)
@@ -46,7 +100,7 @@ ClassicCan::TxResult FdcanDevice::send_classic(const ClassicCan::Frame &frame)
     using ClassicCan::TxResult;
     if (!ClassicCan::valid(frame))
         return TxResult::InvalidFrame;
-    if (!started_)
+    if (!is_ready())
         return TxResult::NotStarted;
     if (HAL_FDCAN_GetTxFifoFreeLevel(&handle_) == 0U)
         return TxResult::QueueFull;
@@ -68,19 +122,35 @@ ClassicCan::TxResult FdcanDevice::send_classic(const ClassicCan::Frame &frame)
 
 bool FdcanDevice::register_classic_rx_callback(ClassicCan::RxCallback callback, void *context)
 {
-    return !started_ && callbacks_.add(callback, context);
+    const auto mask = __get_PRIMASK();
+    __disable_irq();
+    const auto state = diagnostics_.state;
+    const bool registered = (state == StartState::NotStarted || state == StartState::RetryableFailure) &&
+                            callbacks_.add(callback, context);
+    __set_PRIMASK(mask);
+    return registered;
 }
 
-void FdcanDevice::on_new_message()
+void FdcanDevice::on_fifo0_interrupt(uint32_t interrupts)
 {
-    if (started_ && !deferred_)
+    if (!is_ready())
+        return;
+    if ((interrupts & FDCAN_IT_RX_FIFO0_MESSAGE_LOST) != 0U)
+        ++diagnostics_.fifo0_lost_events;
+    if ((interrupts & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) != 0U && !deferred_)
         drain_fifo0();
+}
+
+void FdcanDevice::on_error_status(uint32_t interrupts)
+{
+    if (is_ready() && (interrupts & FDCAN_IT_BUS_OFF) != 0U)
+        ++diagnostics_.bus_off_transitions;
 }
 
 void FdcanDevice::poll_retry()
 {
     if (deferred_ && ticks_left_ != 0U && --ticks_left_ == 0U)
-        NVIC_SetPendingIRQ(irq_);
+        NVIC_SetPendingIRQ(irq0_);
 }
 
 void FdcanDevice::on_software_irq()
@@ -112,6 +182,7 @@ void FdcanDevice::drain_fifo0()
         FDCAN_RxHeaderTypeDef header{};
         if (HAL_FDCAN_GetRxMessage(&handle_, FDCAN_RX_FIFO0, &header, payload) != HAL_OK)
         {
+            ++diagnostics_.rx_read_errors;
             defer_fifo0(error_delay_);
             if (error_delay_ < max_error_delay)
                 error_delay_ *= 2;

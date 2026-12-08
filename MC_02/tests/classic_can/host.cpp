@@ -20,45 +20,71 @@ struct FakePort
 {
     std::deque<FDCAN_RxHeaderTypeDef> rx;
     bool enabled = false, pending = false, append = false;
-    bool append_at_empty = false, rf0n = false;
+    bool append_at_empty = false, rf0n = false, lost = false, bus_off_changed = false;
     unsigned starts = 0, stops = 0, reads = 0, failures = 0;
 };
 
 static std::array<FakePort, 3> ports;
-static bool irq = false, fail_notification = false, tx_fail = false;
+static std::array<bool, 6> nvic_enabled{true, true, true, true, true, true};
+static bool irq = false, fail_notification = false, fail_stop = false, tx_fail = false;
+static FDCAN_HandleTypeDef *first_irq_on_unmask = nullptr;
+static Fd::StartError fail_configuration = Fd::StartError::None;
 static uint32_t mask = 0, free_slots = 1;
 static FDCAN_TxHeaderTypeDef last_header{};
 static uint8_t last_data[8]{};
 
-HAL_StatusTypeDef HAL_FDCAN_ConfigFilter(FDCAN_HandleTypeDef *, const FDCAN_FilterTypeDef *filter)
+static Fd::PortDiagnostics diagnostics(Fd::PortId id)
 {
-    assert(filter->FilterIndex == 0 && filter->FilterConfig == FDCAN_FILTER_TO_RXFIFO0);
-    return HAL_OK;
+    Fd::PortDiagnostics report{};
+    assert(Fd::get_port_diagnostics(id, report));
+    return report;
 }
 
-HAL_StatusTypeDef HAL_FDCAN_ConfigGlobalFilter(FDCAN_HandleTypeDef *, uint32_t standard, uint32_t extended,
+static void check_starting(const FDCAN_HandleTypeDef *handle)
+{
+    const auto id = static_cast<Fd::PortId>(handle->index);
+    assert(mask == 0 && !nvic_enabled[handle->index] && !nvic_enabled[handle->index + 3]);
+    assert(diagnostics(id).state == Fd::StartState::Starting && !Fd::get_port(id)->is_ready());
+    assert(Fd::get_port(id)->send_classic({}) == Can::TxResult::NotStarted);
+}
+
+HAL_StatusTypeDef HAL_FDCAN_ConfigFilter(FDCAN_HandleTypeDef *handle, const FDCAN_FilterTypeDef *filter)
+{
+    check_starting(handle);
+    assert(filter->FilterIndex == 0 && filter->FilterConfig == FDCAN_FILTER_TO_RXFIFO0);
+    return fail_configuration == Fd::StartError::Filter ? HAL_ERROR : HAL_OK;
+}
+
+HAL_StatusTypeDef HAL_FDCAN_ConfigGlobalFilter(FDCAN_HandleTypeDef *handle, uint32_t standard, uint32_t extended,
                                              uint32_t remote_std, uint32_t remote_ext)
 {
+    check_starting(handle);
     assert(standard == FDCAN_ACCEPT_IN_RX_FIFO0 && extended == standard);
     assert(remote_std == FDCAN_REJECT_REMOTE && remote_ext == remote_std);
-    return HAL_OK;
+    return fail_configuration == Fd::StartError::GlobalFilter ? HAL_ERROR : HAL_OK;
 }
 
 HAL_StatusTypeDef HAL_FDCAN_Start(FDCAN_HandleTypeDef *handle)
 {
+    check_starting(handle);
+    if (fail_configuration == Fd::StartError::Start)
+        return HAL_ERROR;
     ++ports[handle->index].starts;
     return HAL_OK;
 }
 
 HAL_StatusTypeDef HAL_FDCAN_Stop(FDCAN_HandleTypeDef *handle)
 {
+    check_starting(handle);
     ++ports[handle->index].stops;
-    return HAL_OK;
+    return fail_stop ? HAL_ERROR : HAL_OK;
 }
 
 HAL_StatusTypeDef HAL_FDCAN_ActivateNotification(FDCAN_HandleTypeDef *handle, uint32_t event, uint32_t)
 {
-    assert(event == FDCAN_IT_RX_FIFO0_NEW_MESSAGE);
+    check_starting(handle);
+    assert(event == (FDCAN_IT_RX_FIFO0_NEW_MESSAGE | FDCAN_IT_RX_FIFO0_MESSAGE_LOST | FDCAN_IT_BUS_OFF));
+    assert(!Fd::start_port(static_cast<Fd::PortId>(handle->index)));
     if (fail_notification)
         return HAL_ERROR;
     ports[handle->index].enabled = true;
@@ -127,7 +153,26 @@ void __HAL_FDCAN_ENABLE_IT(FDCAN_HandleTypeDef *handle, uint32_t event)
 
 uint32_t __get_PRIMASK() { return mask; }
 void __disable_irq() { mask = 1; }
-void __set_PRIMASK(uint32_t state) { mask = state; }
+static void service(FDCAN_HandleTypeDef &handle, bool hardware);
+void __set_PRIMASK(uint32_t state)
+{
+    mask = state;
+    if (state == 0 && first_irq_on_unmask != nullptr)
+    {
+        auto &handle = *first_irq_on_unmask;
+        const auto &port = ports[handle.index];
+        if (nvic_enabled[handle.index] && port.enabled && port.rf0n)
+        {
+            first_irq_on_unmask = nullptr;
+            assert(Fd::get_port(static_cast<Fd::PortId>(handle.index))->is_ready());
+            service(handle, true);
+        }
+    }
+}
+
+uint32_t NVIC_GetEnableIRQ(IRQn_Type vector) { return nvic_enabled[vector]; }
+void NVIC_DisableIRQ(IRQn_Type vector) { assert(mask == 1); nvic_enabled[vector] = false; }
+void NVIC_EnableIRQ(IRQn_Type vector) { assert(mask == 1); nvic_enabled[vector] = true; }
 
 void NVIC_SetPendingIRQ(IRQn_Type vector)
 {
@@ -139,14 +184,26 @@ void NVIC_SetPendingIRQ(IRQn_Type vector)
 static void service(FDCAN_HandleTypeDef &handle, bool hardware)
 {
     auto &port = ports[handle.index];
-    if (!port.pending && !(hardware && port.enabled))
+    if (!nvic_enabled[handle.index] ||
+        (!port.pending && !(hardware && (port.enabled || port.lost || port.bus_off_changed))))
         return;
     port.pending = false;
     irq = true;
-    if (hardware && port.enabled)
+    if (hardware)
     {
-        port.rf0n = false; // The real HAL clears RF0N before invoking the callback.
-        HAL_FDCAN_RxFifo0Callback(&handle, FDCAN_IT_RX_FIFO0_NEW_MESSAGE);
+        uint32_t events = port.enabled ? FDCAN_IT_RX_FIFO0_NEW_MESSAGE : 0U;
+        if (port.enabled)
+            port.rf0n = false; // The real HAL clears RF0N before invoking the callback.
+        if (port.lost)
+            events |= FDCAN_IT_RX_FIFO0_MESSAGE_LOST;
+        port.lost = false;
+        if (events != 0U)
+            HAL_FDCAN_RxFifo0Callback(&handle, events);
+        if (port.bus_off_changed)
+        {
+            port.bus_off_changed = false;
+            HAL_FDCAN_ErrorStatusCallback(&handle, FDCAN_IT_BUS_OFF);
+        }
     }
     mc02_fdcan_software_irq(&handle);
     irq = false;
@@ -169,11 +226,48 @@ int main()
     std::vector<uint32_t> first, second;
     assert(a.register_classic_rx_callback(capture, &first) && a.register_classic_rx_callback(capture, &first));
     assert(b.register_classic_rx_callback(capture, &second));
+    auto unchanged = diagnostics(a_id);
+    assert(unchanged.state == Fd::StartState::NotStarted &&
+           !Fd::get_port_diagnostics(static_cast<Fd::PortId>(42), unchanged) &&
+           unchanged.state == Fd::StartState::NotStarted);
+    hfdcan1.Init.StdFiltersNbr = 0;
+    assert(!Fd::start_port(a_id) && diagnostics(a_id).last_start_error == Fd::StartError::InvalidConfiguration);
+    hfdcan1.Init.StdFiltersNbr = 1;
+    for (auto stage : {Fd::StartError::Filter, Fd::StartError::GlobalFilter, Fd::StartError::Start})
+    {
+        fail_configuration = stage;
+        assert(!Fd::start_port(a_id) && diagnostics(a_id).last_start_error == stage);
+        assert(diagnostics(a_id).state == Fd::StartState::RetryableFailure && ports[0].stops == 0);
+    }
+    fail_configuration = Fd::StartError::None;
+
+    // Arm an RF0N before successful startup. The first interrupt runs at NVIC restore.
+    ports[0].rx.push_back({0x30, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, 8, 0, 0});
+    ports[0].rf0n = true;
+    first_irq_on_unmask = &hfdcan1;
     fail_notification = true;
     assert(!Fd::start_port(a_id) && ports[0].stops == 1 && !a.is_ready());
+    assert(diagnostics(a_id).state == Fd::StartState::RetryableFailure && first.empty() && ports[0].rf0n);
+    assert(diagnostics(a_id).last_start_error == Fd::StartError::Notification);
+    assert(nvic_enabled[0] && nvic_enabled[3]);
+
+    const auto fault_id = Fd::PortId::Fdcan3;
+    fail_stop = true;
+    assert(!Fd::start_port(fault_id) && ports[2].stops == 1);
+    fail_stop = false;
     fail_notification = false;
+    assert(diagnostics(fault_id).state == Fd::StartState::RollbackFailed &&
+           diagnostics(fault_id).last_start_error == Fd::StartError::Notification);
+    assert(!nvic_enabled[2] && !nvic_enabled[5] && ports[2].starts == 1);
+    assert(!Fd::start_port(fault_id) && ports[2].starts == 1 &&
+           Fd::get_port(fault_id)->send_classic({}) == Can::TxResult::NotStarted);
+
     assert(Fd::start_port(a_id) && Fd::start_port(a_id) && ports[0].starts == 2);
-    assert(Fd::start_port(b_id) && ports[2].starts == 0);
+    assert(first_irq_on_unmask == nullptr && first == std::vector<uint32_t>{0x30} && !ports[0].rf0n);
+    first.clear();
+    nvic_enabled[4] = false;
+    assert(Fd::start_port(b_id) && diagnostics(b_id).state == Fd::StartState::Ready);
+    assert(nvic_enabled[1] && !nvic_enabled[4] && !nvic_enabled[2] && !nvic_enabled[5]);
 
     Can::Frame frame;
     frame.id = 0x800U;
@@ -202,6 +296,12 @@ int main()
     service(hfdcan1, true);
     service(hfdcan2, true);
     assert(first.empty() && second == std::vector<uint32_t>{0x10});
+    ports[0].lost = true;
+    ports[0].bus_off_changed = true;
+    service(hfdcan1, true);
+    service(hfdcan1, true);
+    assert(diagnostics(a_id).rx_read_errors == 1 && diagnostics(a_id).fifo0_lost_events == 1 &&
+           diagnostics(a_id).bus_off_transitions == 1 && !ports[0].enabled);
     for (unsigned delay : {1U, 2U, 4U, 8U, 16U, 32U, 32U, 32U, 32U})
     {
         assert(!ports[0].enabled && !ports[0].pending);
@@ -252,5 +352,12 @@ int main()
     service(hfdcan1, port.rf0n);
     assert(first.size() == 22 && first.back() == 0x70 && rx_a.empty() && !port.rf0n);
     assert(second == std::vector<uint32_t>{0x10});
+    const auto first_report = diagnostics(a_id);
+    const auto second_report = diagnostics(b_id);
+    assert(first_report.state == Fd::StartState::Ready && first_report.rx_read_errors == 10 &&
+           first_report.fifo0_lost_events == 1 && first_report.bus_off_transitions == 1);
+    assert(second_report.rx_read_errors == 0 && second_report.fifo0_lost_events == 0 &&
+           second_report.bus_off_transitions == 0);
+    std::puts("PASS: startup isolation, pending RF0N, rollback fault, diagnostics");
     std::puts("PASS: Classic CAN, safe DLC, recovery, 16-frame budget, empty-read RF0N races and port isolation");
 }

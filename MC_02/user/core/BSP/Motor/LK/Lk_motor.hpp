@@ -3,11 +3,20 @@
 
 #pragma once
 
-#include "../user/core/BSP/Motor/MotorBase.hpp"
-#include "../user/core/HAL/CAN/can_hal.hpp"
+#include "../MotorBase.hpp"
+#include <cstring>
 
 namespace BSP::Motor::LK
 {
+   struct Route
+   {
+       ClassicCan::ICanPort *port;
+       uint32_t receive_id;
+       uint32_t transmit_id;
+
+       bool valid_ids() const { return receive_id <= 0x7FFU && transmit_id <= 0x7FFU; }
+   };
+
    // 参数结构体定义
    struct Parameters
    {
@@ -69,13 +78,12 @@ namespace BSP::Motor::LK
        /**
         * @brief 构造函数
         */
-        LkMotorBase(uint16_t Init_id, const uint8_t (&recv_ids)[N], const uint32_t (&send_ids)[N], Parameters params)
-            : init_address(Init_id), params_(params)
+        LkMotorBase(const Route (&routes)[N], Parameters params)
+            : params_(params)
         {
             for (uint8_t i = 0; i < N; ++i)
             {
-                recv_idxs_[i] = recv_ids[i];
-                send_idxs_[i] = send_ids[i];
+                routes_[i] = routes[i];
                 // 初始化多圈角度数据
                 multi_angle_data_[i].total_angle = 0.0f;
                 multi_angle_data_[i].last_angle = 0.0f;
@@ -126,15 +134,16 @@ namespace BSP::Motor::LK
             this->unit_data_[i].last_angle = angle_deg;
         }
 
-        HAL::CAN::Frame msd{};
+        ClassicCan::Frame msd{};
 
     public:
         /**
             * @brief 解析CAN数据
             */
-        void Parse(const HAL::CAN::Frame &frame) override
+        void Parse(const ClassicCan::ICanPort &source, const ClassicCan::Frame &frame,
+                   uint32_t received_ms) override
         {
-            if (frame.dlc != 8U || frame.is_extended_id || frame.is_remote_frame)
+            if (frame.dlc != 8U || frame.is_extended_id || frame.is_remote_frame || !ClassicCan::valid(frame))
                 return;
             // 只有状态 2 和运动控制回包包含电流、速度及编码器位置。
             // 使能、停止、清错等应答不能更新运动反馈和多圈角度。
@@ -143,7 +152,8 @@ namespace BSP::Motor::LK
                 return;
             for (uint8_t i = 0; i < N; ++i)
             {
-                if (frame.id == static_cast<uint32_t>(init_address) + recv_idxs_[i])
+                const auto &route = routes_[i];
+                if (route.port == &source && route.valid_ids() && frame.id == route.receive_id)
                 {
                     const uint8_t* pData = frame.data;
                         
@@ -154,47 +164,36 @@ namespace BSP::Motor::LK
                     feedback_[i].angle = (uint16_t)((pData[7] << 8) | pData[6]);
 
                     Configure(i);
-                    this->updateTimestamp(i + 1);
+                    this->updateTimestamp(i + 1, received_ms);
                 }
             }
         }
 
-        /**
-         * @brief               发送Can数据
-         *
-         * @param han           Can句柄
-         * @param pTxMailbox    邮
-         */
-        void sendCAN(uint8_t id)
+        // 槽号同时选择物理端口和发送 ID。
+        ClassicCan::TxResult sendCAN(uint8_t slot)
         {
-            if (id < 1U || id > N)
-                return;
-            HAL::CAN::Frame frame{};
-            frame.id = init_address + send_idxs_[id - 1];
-            frame.dlc = 8;
-            memcpy(frame.data, msd.data, 8);
-            frame.is_extended_id = false;
-            frame.is_remote_frame = false;
-
-            // LK4005 ID1 is connected to CAN2 in SENTRY.
-            if (frame.id == 0x141)
-            {
-                HAL::CAN::get_can_bus_instance().get_can2().send(frame);
-            }
-            else if (frame.id == 0x142)
-            {
-                HAL::CAN::get_can_bus_instance().get_can1().send(frame);
-            }
+            if (!this->valid_slot(slot))
+                return ClassicCan::TxResult::InvalidFrame;
+            const auto &route = routes_[slot - 1];
+            if (!route.valid_ids())
+                return ClassicCan::TxResult::InvalidFrame;
+            if (route.port == nullptr)
+                return ClassicCan::TxResult::NotStarted;
+            ClassicCan::Frame frame = msd;
+            frame.id = route.transmit_id;
+            frame.dlc = sizeof(frame.data);
+            return route.port->send_classic(frame);
         }
 
        /**
         * @brief LK电机的位置控制方法
         */
-        void ctrl_Position(uint8_t id, int32_t angle, uint16_t speed)
+        ClassicCan::TxResult ctrl_Position(uint8_t slot, int32_t angle, uint16_t speed)
         {
-            uint32_t encoder_value = angle * 100;
+            if (!this->valid_slot(slot)) return ClassicCan::TxResult::InvalidFrame;
+            const uint32_t encoder_value = static_cast<uint32_t>(angle) * 100U;
 
-            memset(msd.data, 0, 8);
+            std::memset(msd.data, 0, sizeof(msd.data));
             msd.data[0] = 0xA4;
             msd.data[2] = speed & 0xFF;
             msd.data[3] = (speed >> 8) & 0xFF;
@@ -203,61 +202,61 @@ namespace BSP::Motor::LK
             msd.data[6] = (encoder_value >> 16) & 0xFF;
             msd.data[7] = (encoder_value >> 24) & 0xFF;
 
-            sendCAN(id);
+            return sendCAN(slot);
         }
 
        /**
         * @brief LK电机的扭矩控制方法
         */
-        void ctrl_Torque(uint8_t id, uint8_t motor_index, int16_t torque)
+        ClassicCan::TxResult ctrl_Torque(uint8_t slot, int16_t torque)
         {
-            if (motor_index < 1 || motor_index > N) return;
+            if (!this->valid_slot(slot)) return ClassicCan::TxResult::InvalidFrame;
 
             if (torque > 2048) torque = 2048;
             if (torque < -2048) torque = -2048;
 
-            memset(msd.data, 0, 8);
+            std::memset(msd.data, 0, sizeof(msd.data));
             msd.data[0] = 0xA1;
             msd.data[4] = torque & 0xFF;
             msd.data[5] = (torque >> 8) & 0xFF;
 
-            sendCAN(id);
+            return sendCAN(slot);
         }
 
        /**
         * @brief 使能LK电机
         */
-        void On(uint8_t id, uint8_t motor_index)
+        ClassicCan::TxResult On(uint8_t slot)
         {
-            if (motor_index < 1 || motor_index > N) return;
+            if (!this->valid_slot(slot)) return ClassicCan::TxResult::InvalidFrame;
 
-            memset(msd.data, 0, 8);
+            std::memset(msd.data, 0, sizeof(msd.data));
             msd.data[0] = 0x88;
-            sendCAN(id);
+            return sendCAN(slot);
         }
 
        /**
         * @brief 失能LK电机
         */
-        void Off(uint8_t id, uint8_t motor_index)
+        ClassicCan::TxResult Off(uint8_t slot)
         {
-            if (motor_index < 1 || motor_index > N) return;
+            if (!this->valid_slot(slot)) return ClassicCan::TxResult::InvalidFrame;
 
-            memset(msd.data, 0, 8);
+            std::memset(msd.data, 0, sizeof(msd.data));
             msd.data[0] = 0x81;
-            sendCAN(id);
+            return sendCAN(slot);
         }
 
        /**
         * @brief 清除LK电机错误
         */
-        void ClearErr(uint8_t id, uint8_t motor_index)
+        ClassicCan::TxResult ClearErr(uint8_t slot)
         {
-            if (motor_index < 1 || motor_index > N) return;
+            if (!this->valid_slot(slot)) return ClassicCan::TxResult::InvalidFrame;
 
-            memset(msd.data, 0, 8);
+            std::memset(msd.data, 0, sizeof(msd.data));
             msd.data[0] = 0x9B;
-            sendCAN(id);
+            return sendCAN(slot);
         }
 
        /**
@@ -288,9 +287,7 @@ namespace BSP::Motor::LK
        }
 
    protected:
-       const uint16_t init_address;
-       uint8_t recv_idxs_[N];
-       uint32_t send_idxs_[N];
+       Route routes_[N];
        LkMotorFeedback feedback_[N];
        Parameters params_;
        MultiAngleData multi_angle_data_[N];
@@ -303,8 +300,8 @@ namespace BSP::Motor::LK
    class LK4005 : public LkMotorBase<N>
    {
    public:
-       LK4005(uint16_t Init_id, const uint8_t (&ids)[N], const uint32_t (&send_idxs)[N])
-           : LkMotorBase<N>(Init_id, ids, send_idxs,
+       explicit LK4005(const Route (&routes)[N])
+           : LkMotorBase<N>(routes,
                            Parameters(10.0f,     // 减速比
                                     0.06f,      // 扭矩常数
                                     4096.0f,    // 最大反馈电流
@@ -314,7 +311,6 @@ namespace BSP::Motor::LK
        }
    };
 
-    //inline LK4005<4> Motor4005(0, {1, 2, 3, 4}, {1, 2, 3, 4});
 } // namespace BSP::Motor::LK
 
 #endif // LK_MOTOR_HPP

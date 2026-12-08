@@ -15,6 +15,8 @@ void classic_can_link_probe()
         if (port && start_port(id))
             port->send_classic({});
     }
+    PortDiagnostics report{};
+    get_port_diagnostics(PortId::Fdcan1, report);
     mc02_fdcan_poll_retry();
     HAL_FDCAN_IRQHandler(&hfdcan1);
     mc02_fdcan_software_irq(&hfdcan1);

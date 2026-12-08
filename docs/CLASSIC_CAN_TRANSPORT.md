@@ -72,3 +72,55 @@ pwsh -NoProfile -File yaw_id/tests/classic_can/check.ps1 -Output "$out/host-yaw"
 各主机目录包含 `run.cmd`、编译和运行日志及退出码。原样重建在各自快照的 MDK-ARM 目录运行 `UV4.exe -r tank_gimbal.uvprojx -t tank_gimbal -j0 -o <log>` 或 `UV4.exe -r Hero_gimbal.uvprojx -t YawId -j0 -o <log>`。两个工程的输出均留在快照目录。日志为 `{before,after}-{MC_02,yaw_id}-keil.log` 和对应退出码。ARM 探针的 `arm-{mc02,yaw}-{before,after}/` 中有实际 `armclang`、`armlink`、`fromelf` 参数、退出码、链接图及重定位。
 
 本次复审修改 MC_02 的 FDCAN 设备实现及现有主机夹具，修改 yaw_id 的 CAN 总线接口与单例实现四个文件，新增 [yaw_id 主机夹具](../yaw_id/tests/classic_can)，并更新本说明。现役 GIMBAL、CHASSIS、共享契约、应用、设备控制、Keil 项目及个人配置均与复审前一致。回退复审时以证据目录的 `previous.patch` 和 `original-files/` 为准，保留原试点差异。
+
+## MC_02 启动事务与诊断
+
+本轮基线为已发布的 `5a22a7a07174d60336e65e824f7c4df4ddb1ebd0`。仅调整 MC_02 的 FDCAN 驱动、板内入口及夹具。生产代码仍未绑定或启动任何端口。
+
+- [start_port()](../MC_02/user/core/HAL/FDCAN/interface/fdcan_bus.hpp#L46) 在板级外设初始化和回调注册之后由前台调用。驱动区分未启动、启动中、已就绪、可重试失败及回滚失败。配置校验、标准过滤器、全局过滤器、HAL Start 或通知失败均有阶段码。当前 HAL 的 Start 拒绝路径不改变外设启动状态，通知失败才调用 HAL Stop。Stop 成功可重试，失败时两条本口 IRQ 保持屏蔽，普通启动与发送无法继续。
+- 启动期间暂时屏蔽本口 IT0/IT1，并保留已挂起的 RF0N。两条向量都会进入同一 HAL dispatcher，故只屏蔽一条不足以隔离 HAL 的清标志动作。端口发布就绪后才恢复原 NVIC 启用状态。PRIMASK 只围绕状态、向量切换和快照复制，HAL 配置、启动、通知和回滚在调用者原中断状态下执行。其他端口保持可用。
+- [get_port_diagnostics()](../MC_02/user/core/HAL/FDCAN/interface/fdcan_bus.hpp#L48) 返回一致的按口快照，含状态、最近一次启动失败的阶段、HAL FIFO0 读取失败次数、FIFO0 丢失事件及 Bus-Off 转换事件数。RF0L 和 BO 分别在真实 HAL 清标志后交给 FIFO0 回调和 ErrorStatus 回调，各计一次。多个硬件事件可能合并到同一个已锁存标志，计数不是逐帧缺失数。Bus-Off 只记录变化，未加入自动重启或更改发送返回语义。
+- FIFO0 16 帧预算、空读竞态修复及 1–32 次轮询的读取错误退避继续使用原流程。新增丢失通知独立于被退避暂时屏蔽的 RF0N。编译断言锁定 H7 HAL 的 0–8 未移位 DLC。
+
+### 本轮最小验证
+
+改前和改后分别使用同一提交归档的完整独立副本，候选只覆盖本轮文件。日志根目录为 `%TEMP%\classic-can-h7-start-20261209`。
+
+| 检查 | 改前 / 改后 | 证据 |
+| --- | --- | --- |
+| MC_02 主机，MSVC 19.44.35217.0 x64、ASan | 两次编译和两次运行都退出 0。候选保留既有 FIFO 回归，并增加启动中两向量屏蔽、就绪后首帧处理、各 HAL 失败阶段、通知回滚成功后重试、Stop 失败后封锁本口、诊断及端口隔离断言。 | `host-before/`、`host-after/` 下的 `compile.log`、`run.log`、`run.stderr.log` 和退出码 |
+| MC_02 ARM，Arm Compiler 6.21 | 两侧 FDCAN 驱动、真实 H7 HAL、真实 IRQ 源及探针编译均退出 0。探针链接及 IRQ 对象重定位导出也均退出 0。候选 map 中真实 HAL IRQ 分别链接到用户 FIFO0 与 ErrorStatus 回调。 | `arm-mc02-before/`、`arm-mc02-after/` 下的 `*.args`、`*.exit`、`probe.map` 和 `relocations.log` |
+
+主机命令在两份快照的仓库根执行。
+
+~~~powershell
+pwsh -NoProfile -File MC_02/tests/classic_can/check.ps1 -Output "$out"
+~~~
+
+ARM 按对应日志目录的参数分别运行 `armclang`、`armlink` 与 `fromelf`。完整 Keil 目标此前已确认缺默认 ARM Compiler 5，本轮以独立 ARM 探针结束验证。整机固件、真实 RF0N/RF0L/BO 时序、Bus-Off 恢复、接线与上板测试尚未验证。生产工程配置和 Keil 个人设置保持原样。
+
+## MC_02 电机 BSP 接口解耦
+
+改前快照以 `5a22a7a07174d60336e65e824f7c4df4ddb1ebd0` 为底，完整叠加上节尚未提交的 FDCAN 加固差异。候选从同一完整快照覆盖 BSP 批次文件。原 FDCAN 改动和夹具字节保持一致。
+
+| 文件 | 调用约定 |
+| --- | --- |
+| [MotorBase.hpp](../MC_02/user/core/BSP/Motor/MotorBase.hpp#L37) | `Parse(source, frame, received_ms)` 由调用方提供真实来源端口与接收时刻，BSP 不自行注册或启动端口。查询使用 `isConnectedAt(slot, now_ms)` 和 `getOfflineStatus(now_ms)`。旧 `isConnected(slot, id_ring)` 的第二参数是编号，保留旧名字会让编号隐式转换为时间，因此移除旧名字。采用同一 32 位毫秒时基的无符号差值，100 ms 整即超时，tick 0 可作为有效首帧时间。未收到反馈或槽号无效时返回未连接，原数值读取接口在无效槽号上返回零。若 ISR 与任务需要一致地传递反馈样本，调用层仍负责其已有的同步。 |
+| [DmMotor.hpp](../MC_02/user/core/BSP/Motor/DM/DmMotor.hpp#L166) | 每个原型号显式注入一个 `ICanPort*`。反馈只接收所注入端口的标准数据帧。保留 RX 基地址加偏移、TX 各模式的原地址计算、MIT 打包与单位换算。位置速度按 IEEE-754 小端字节输出。校验槽号、标准 ID 和请求模式，发送入口直接返回端口的 `TxResult`。 |
+| [DjiMotor.hpp](../MC_02/user/core/BSP/Motor/Dji/DjiMotor.hpp#L72) | 原型号显式注入一个端口，保持组帧的 1–4 通道，发送时返回 `TxResult`。反馈按来源和完整 ID 匹配，拒绝超宽 ID，避免先收窄到 16 位后误匹配。反馈以显式大端有符号字段解码，组帧字节与原协议一致。 |
+| [Lk_motor.hpp](../MC_02/user/core/BSP/Motor/LK/Lk_motor.hpp#L11) | 每槽注入 `Route{port, receive_id, transmit_id}`，两者为实际 11 位 ID。原 `id` 决定发送槽位和 ID，`motor_index` 只做范围检查，现统一为一个 1-based `slot`。`ctrl_Torque(slot, torque)`、`On/Off/ClearErr(slot)` 和原有位置、发送入口返回 `TxResult`。收帧按来源与 ID 一并匹配，同 ID 可在不同端口独立使用。空路由发送返回 `NotStarted`，非法 ID 或槽号返回 `InvalidFrame`。 |
+
+`getIsenable()/setIsenable()` 仍是调用者维护的布尔值。既有请求和状态回复的处理边界保留，队列接收成功或收到任意帧均不会自动改变该值。旧 MC_02 用户目录中的 `control.cpp` 和 `PowerLimitTask.cpp` 未列入 `tank_gimbal` 工程，本批保留旧示例。实际应用接入、回调绑定、生命周期和物理路由仍待单独处理。
+
+### 最小验证
+
+日志根目录为 `%TEMP%\classic-can-motor-bsp-20261209`。两个主机进程编译和运行均退出 0，最终无编译或 ASan 诊断。改前使用真实旧 BSP 和 StateWatch，仅在主机临时输出目录提供 CAN 类型、时钟桩和捕获旧发送调用的总线。改后使用同一份固定输入夹具和 `Mock ICanPort`。该对照覆盖 BSP 帧边界和反馈数值，硬件收发由独立 FDCAN 批次验证。
+
+五条标准发送帧的源端口、ID、DLC 及全部数据字节一致。三类反馈的时间戳、角度、速度及温度或电流固定样本也一致。两份 `run.log` 的 SHA-256 均为 `f54baf59920dc84b627f9422b7b99ccb950a89a431dfb9b5da214a4bc60d9c7a`。候选还检查了从未反馈、tick 0、超时边界、时钟回绕、非法槽位、错误来源、同 ID 跨口隔离、非法 ID、空路由、LK 使能回复不刷新运动反馈，以及队列满、未启动与硬件错误的结果传递。
+
+~~~powershell
+pwsh -NoProfile -File MC_02/tests/classic_can/check_motor_bsp.ps1 -Source "$before/MC_02" -Output "$out/host-before" -Baseline
+pwsh -NoProfile -File MC_02/tests/classic_can/check_motor_bsp.ps1 -Source "$after/MC_02" -Output "$out/host-after"
+~~~
+
+上述 MSVC 19.44.35217.0 x64 和 ASan 命令使用同一夹具。H723 探针使用 Arm Compiler 6.21、Cortex-M7、`-std=c++17` 和真实 STM32H723/HAL 头编译，退出 0，无诊断。探针实例化 DM、DJI、LK 所有现有型号并检查板内 `get_port()` 类型能作为 BSP 入口。完整命令和头依赖位于 `arm/compile.args`、`arm/probe.d`。ARM 本轮只验证编译，完整 Keil 的既有环境阻塞仍见前节。未接硬件、烧录或运行板上控制。
