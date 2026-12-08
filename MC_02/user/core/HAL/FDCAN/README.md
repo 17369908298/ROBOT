@@ -1,7 +1,7 @@
 # MC_02 Classic CAN 端口
 
 本板使用 STM32H723 FDCAN。公共帧、发送结果和回调定义见
-[Classic CAN 契约](../../../../../shared/classic_can.hpp)。应用通过
+[Classic CAN 契约](../Common/classic_can.hpp)。应用通过
 [板级端口入口](interface/fdcan_bus.hpp) 选择已确认的物理端口并注册回调，再显式检查
 启动结果。获取端口不会启动外设。三路默认未启动，无效端口返回空指针。
 

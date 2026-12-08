@@ -124,3 +124,35 @@ pwsh -NoProfile -File MC_02/tests/classic_can/check_motor_bsp.ps1 -Source "$afte
 ~~~
 
 上述 MSVC 19.44.35217.0 x64 和 ASan 命令使用同一夹具。H723 探针使用 Arm Compiler 6.21、Cortex-M7、`-std=c++17` 和真实 STM32H723/HAL 头编译，退出 0，无诊断。探针实例化 DM、DJI、LK 所有现有型号并检查板内 `get_port()` 类型能作为 BSP 入口。完整命令和头依赖位于 `arm/compile.args`、`arm/probe.d`。ARM 本轮只验证编译，完整 Keil 的既有环境阻塞仍见前节。未接硬件、烧录或运行板上控制。
+
+## MC_02 板内 Classic CAN 公共头
+
+### Phase 0　基线与依赖
+
+从 `388ba67684f4e3c8f7a0141935cabbe7ed055158` 的干净任务工作树开始。搜索 MC_02 的源代码、脚本和 Keil 工程，直接载入根目录公共头的生产引用只有 [fdcan_bus.hpp](../MC_02/user/core/HAL/FDCAN/interface/fdcan_bus.hpp#L3) 和 [MotorBase.hpp](../MC_02/user/core/BSP/Motor/MotorBase.hpp#L6)。FDCAN README 原另有一条指向根目录公共头的 Markdown 链接，构建不读取它。
+
+### Phase 1　板内副本
+
+将根目录 `shared/classic_can.hpp` 按字节复制到 [MC_02/user/core/HAL/Common/classic_can.hpp](../MC_02/user/core/HAL/Common/classic_can.hpp)。在工作树里两份原始文件的 SHA-256 均为 `3e5036f51ec96b43829999c3f610d5bc46b5f1e1f43d424cd7e5320b60a41520`，将 CRLF 规范为 LF 后也与基线 Git 对象内容相同。两处消费头仅替换 include 路径，[FDCAN 维护说明](../MC_02/user/core/HAL/FDCAN/README.md) 同步指向板内公共头。根目录公共头和其余工程保持原样。
+
+### Phase 2　隔离验证
+
+从同一个 Git 提交归档创建两份完整源码快照，改后只覆盖两处 include 和新头。第三份快照仅包含改后的 `MC_02/`，没有根目录 `shared/`。日志与退回本批改动所需的源文件指纹都在 `%TEMP%\classic-can-mc02-local-header-20261209`。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 三份快照的 FDCAN 主机夹具，MSVC 19.44.35217.0 x64 与 ASan | 编译、运行均退出 0，无编译或 ASan 诊断。三份 `run.log` 逐字节一致，SHA-256 为 `3a90e32c822e9262df7e212e3d0e85bb3820a5b8bb2e84f23c5dbf9408512a21`。见 `host-before/`、`host-after/`、`host-isolated/` 的日志和退出码。 |
+| 三份快照的 H723 独立探针，Arm Compiler 6.21 | FDCAN 后端、真实 HAL 和 IRQ 源、FDCAN 探针及电机 BSP 探针均编译通过，FDCAN 探针链接和 IRQ 对象重定位均退出 0，无诊断。见 `arm-before/`、`arm-after/`、`arm-isolated/`。电机 BSP 探针仅编译。 |
+| ARM 头依赖 | `arm-before/*.d` 包含根目录 `shared/classic_can.hpp`。两份候选的 FDCAN 和电机 BSP 依赖均只解析到板内公共头，独立快照也通过相同检查。 |
+
+分别在完整快照和仅含 MC_02 快照的根目录运行现有主机入口。
+
+~~~powershell
+pwsh -NoProfile -File MC_02/tests/classic_can/check.ps1 -Output "$out"
+~~~
+
+ARM 实跑命令由日志目录中的 `arm-check.py` 记录。该脚本从各快照的 `tank_gimbal.uvprojx` 读取头搜索路径，使用 `armclang --target=arm-arm-none-eabi -mcpu=cortex-m7`、`armlink` 和 `fromelf --text -r`。各目录的 `*.args`、`*.d`、`*.exit` 和 `probe.map` 保存完整参数、依赖和结果。
+
+### Phase 3　工程与中断引用
+
+Keil 目标继续引用两个 FDCAN 后端源文件和现有 IRQ 源，沿用原有搜索路径。独立探针的链接图仍显示 HAL IRQ 调用 FIFO0 和 ErrorStatus 用户回调，现有 IRQ 对象保留三个 IT0 恢复入口的引用。Keil 在候选快照下运行 `UV4.exe -r tank_gimbal.uvprojx -t tank_gimbal -j0 -o <log>`，MDK 5.39.0.0 退出 2，报默认 ARM Compiler 5 不可用。见 `keil-tank_gimbal.log` 和对应退出码。完整固件和实机未验证。本批未增加生产启动、端口绑定或回调配置，也未实施后续 Phase 4–7。

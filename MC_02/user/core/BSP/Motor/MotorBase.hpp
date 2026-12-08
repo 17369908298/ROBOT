@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "../../../../../shared/classic_can.hpp"
+#include "../../HAL/Common/classic_can.hpp"
 
 namespace BSP::Motor
 {

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../../../../../../shared/classic_can.hpp"
+#include "../../Common/classic_can.hpp"
 
 namespace HAL {
 namespace FDCAN {
