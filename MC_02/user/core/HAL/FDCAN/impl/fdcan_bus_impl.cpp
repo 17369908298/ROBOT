@@ -1,70 +1,66 @@
-#include "fdcan_bus_impl.hpp"
+#include "fdcan_device_impl.hpp"
+#include "fdcan_irq.h"
 
-namespace HAL::FDCAN
-{
+namespace HAL {
+namespace FDCAN {
+namespace {
 
-// FdcanBus实现
-FdcanBus &FdcanBus::instance()
+FdcanDevice ports[] = {
+    {hfdcan1, FDCAN1_IT0_IRQn},
+    {hfdcan2, FDCAN2_IT0_IRQn},
+    {hfdcan3, FDCAN3_IT0_IRQn},
+};
+
+FdcanDevice *find_port(PortId id)
 {
-    static FdcanBus instance;
-    // 懒汉模式：在第一次获取实例时初始化
-    if (!instance.initialized_)
-    {
-        instance.init();
-        instance.initialized_ = true;
-    }
-    return instance;
+    const auto index = static_cast<uint8_t>(id);
+    return index < sizeof(ports) / sizeof(ports[0]) ? &ports[index] : nullptr;
 }
 
-FdcanBus::FdcanBus()
-    // 初始化FDCAN1
-    : fdcan1_(&hfdcan1, 0, FDCAN_RX_FIFO0),
-      // 初始化FDCAN2
-      fdcan2_(&hfdcan2, 0, FDCAN_RX_FIFO0),
-      // 初始化FDCAN3
-      fdcan3_(&hfdcan3, 0, FDCAN_RX_FIFO0)
+FdcanDevice *find_port(const FDCAN_HandleTypeDef *handle)
 {
-    // 注册现有的设备
-    register_device(FdcanDeviceId::HAL_Fdcan1, &fdcan1_);
-    register_device(FdcanDeviceId::HAL_Fdcan2, &fdcan2_);
-    register_device(FdcanDeviceId::HAL_Fdcan3, &fdcan3_);
+    for (auto &port : ports)
+        if (port.owns(handle))
+            return &port;
+    return nullptr;
 }
 
-void FdcanBus::init()
+} // namespace
+
+ClassicCan::ICanPort *get_port(PortId id)
 {
-    // 初始化所有已注册的设备
-    for (size_t i = 0; i < (size_t)FdcanDeviceId::MAX_DEVICES; ++i)
-    {
-        if (devices_[i] != nullptr)
-        {
-            devices_[i]->init();
-            devices_[i]->start();
-        }
-    }
+    return find_port(id);
 }
 
-void FdcanBus::register_device(FdcanDeviceId id, FdcanDevice *device)
+bool start_port(PortId id)
 {
-    if (id < FdcanDeviceId::MAX_DEVICES && device != nullptr)
-    {
-        devices_[(size_t)id] = device;
-    }
+    auto *port = find_port(id);
+    return port != nullptr && port->start();
 }
 
-IFdcanDevice &FdcanBus::get_device(FdcanDeviceId id)
-{
-    if (id < FdcanDeviceId::MAX_DEVICES && devices_[(size_t)id] != nullptr)
-    {
-        return *devices_[(size_t)id];
-    }
+} // namespace FDCAN
+} // namespace HAL
 
-    // 如果没有可用设备，返回fdcan1_（保证永远有返回值）
-    return fdcan1_;
+extern "C" void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *handle, uint32_t interrupts)
+{
+    if ((interrupts & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) == 0U)
+        return;
+    if (auto *port = HAL::FDCAN::find_port(handle))
+        port->on_new_message();
 }
 
-bool FdcanBus::has_device(FdcanDeviceId id) const
+extern "C" void mc02_fdcan_poll_retry(void)
 {
-    return id < FdcanDeviceId::MAX_DEVICES && devices_[(size_t)id] != nullptr;
+    // All six FDCAN IRQs have the same preemption priority on MC_02.
+    const auto mask = __get_PRIMASK();
+    __disable_irq();
+    for (auto &port : HAL::FDCAN::ports)
+        port.poll_retry();
+    __set_PRIMASK(mask);
 }
 
-} // namespace HAL::FDCAN
+extern "C" void mc02_fdcan_software_irq(FDCAN_HandleTypeDef *handle)
+{
+    if (auto *port = HAL::FDCAN::find_port(handle))
+        port->on_software_irq();
+}

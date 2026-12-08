@@ -21,7 +21,7 @@ namespace HAL::CAN
 class CanBus : public ICanBus
 {
   public:
-    // 获取单例实例
+    // 获取单例实例，不访问硬件
     static CanBus &instance();
 
     // 析构函数
@@ -31,7 +31,7 @@ class CanBus : public ICanBus
     ICanDevice &get_device(CanDeviceId id) override;
     bool has_device(CanDeviceId id) const override;
 
-    // 初始化CAN总线（私有，由instance()调用）
+    // 在板级 CAN 初始化后配置并启动一次
     void init();
 
   private:

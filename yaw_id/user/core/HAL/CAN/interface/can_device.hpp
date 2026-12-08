@@ -1,5 +1,6 @@
 #pragma once
 #include "can.h"
+#include "../../../../../../shared/classic_can.hpp"
 
 namespace HAL::CAN
 {
@@ -24,7 +25,7 @@ struct Frame
 using RxCallback = void (*)(const Frame &);
 
 // CAN设备抽象接口
-class ICanDevice
+class ICanDevice : public ClassicCan::ICanPort
 {
   public:
     virtual ~ICanDevice() = default;

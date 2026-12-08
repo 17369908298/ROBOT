@@ -13,6 +13,5 @@
 
 // 包含所有FDCAN接口头文件
 #include "interface/fdcan_bus.hpp"
-#include "interface/fdcan_device.hpp"
 
 // 使用命名空间HAL::FDCAN即可访问所有FDCAN相关功能

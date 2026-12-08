@@ -25,6 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "fdcan_irq.h"
 
 /* USER CODE END Includes */
 
@@ -120,6 +121,7 @@ void StartDefaultTask(void *argument)
   /* Infinite loop */
   for(;;)
   {
+    mc02_fdcan_poll_retry();
     osDelay(1);
   }
   /* USER CODE END StartDefaultTask */
