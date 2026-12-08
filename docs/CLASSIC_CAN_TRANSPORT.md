@@ -164,3 +164,20 @@ Keil 目标继续引用两个 FDCAN 后端源文件和现有 IRQ 源，沿用原
 配置核对采用参考仓库 `atat0819/2026_tank` 的固定提交 `e8809cfacf69ae995271f34f59d9e7a103ba488e`。参考工程的 `fdcan.c` 与当前提交的 `MC_02/Core/Src/fdcan.c` 一致，Git blob 均为 `6417a6c809b2e66d129c80c8e9163e92464342db`。 [参考配置](https://github.com/atat0819/2026_tank/blob/e8809cfacf69ae995271f34f59d9e7a103ba488e/tank_gimbal/Core/Src/fdcan.c)
 
 现有驱动保留原 HAL 接口和过滤策略。主机夹具覆盖队列满、启动与回滚失败、有界排空、读取失败退避、丢帧事件、Bus-Off 转换和端口隔离。配置文件一致性仅用于源码核对，实际接线与运行行为待实板验收。
+
+## MC_02 通用 CAN 离线边界
+
+以 `f20cbbd7428298345c5583ba29f53f0748ef4cd7` 的干净任务工作树为基线。本批只修改 [FDCAN 主机夹具](../MC_02/tests/classic_can/host.cpp) 和本报告。已有队列、FIFO、诊断和端口隔离用例继续原样执行。
+
+- 标准数据帧以空载荷和最大标准 ID `0x7FF` 验证收发。旧扩展帧发送样本继续通过。新增扩展 ID 最大值 `0x1FFFFFFF` 可发送，越界值 `0x20000000` 在发送和接收时均被拒绝。接收用例验证非法帧之后的标准帧仍正常交付。
+- 四个回调槽可由不同的函数和 context 配对占用。相同函数配不同 context、相同 context 配不同函数均独立注册，完全相同的一对在满槽时仍按重复注册成功处理，且不增加实际回调次数。第五个不同配对被拒绝。实际处理一帧时，每个已注册配对各运行一次，溢出和启动后被拒绝的回调均未运行。启动后仍有空槽的端口也拒绝追加。
+
+改前和改后快照来自同一份 `baseline.tar`。候选快照只覆盖 `host.cpp`。两份分别执行现有 MSVC 19.44.35217.0 x64 与 ASan 入口，编译和运行均退出 `0`，无编译或 ASan 诊断。候选保留基线两条通过记录，再追加新用例结果。日志位于 `%TEMP%\mc02-fdcan-review-59f0fcac` 的 `host-before/` 和 `host-after-offline-boundaries/`，各有 `compile.log`、`run.log`、`run.stderr.log` 和退出码。
+
+在每份快照根目录复跑。Windows 归档可通过 Python 的 `tarfile.extractall(..., filter="data")` 解包。
+
+~~~powershell
+pwsh -NoProfile -File MC_02/tests/classic_can/check.ps1 -Output "$out"
+~~~
+
+只读核对了现有 `tank_gimbal` 的两份 FDCAN 编译单元与 IRQ 引用。上一批 Arm Compiler 6.21 探针编译、链接和重定位均退出 `0`。本批比对 57 个已验证的 ARM 源、头和 Keil 输入，内容一致，依赖清单见 `reused-arm-verified-inputs.txt`，沿用原始证据 `%TEMP%\classic-can-mc02-local-header-20261209\arm-after`。本轮在隔离基线快照重跑 `UV4.exe -r tank_gimbal.uvprojx -t tank_gimbal -j0 -o <log>`，退出 `2`，原因仍为缺少 ARM Compiler 5。日志见 `keil-tank_gimbal.log`。硬件收发、实车物理路由和设备反馈均未验收。

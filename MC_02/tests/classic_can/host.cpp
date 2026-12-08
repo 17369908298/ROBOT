@@ -211,8 +211,27 @@ static void service(FDCAN_HandleTypeDef &handle, bool hardware)
 
 static void capture(void *context, const Can::Frame &frame)
 {
-    assert(irq && frame.dlc == 8 && frame.data[0] == 0x5A);
+    assert(irq && !frame.is_extended_id && !frame.is_remote_frame);
+    assert((frame.dlc == 8 && frame.data[0] == 0x5A) || (frame.dlc == 0 && frame.id == 0x7FFU));
     static_cast<std::vector<uint32_t> *>(context)->push_back(frame.id);
+}
+
+struct CallbackCalls
+{
+    unsigned primary = 0;
+    unsigned alternate = 0;
+};
+
+static void count_primary(void *context, const Can::Frame &)
+{
+    assert(irq);
+    ++static_cast<CallbackCalls *>(context)->primary;
+}
+
+static void count_alternate(void *context, const Can::Frame &)
+{
+    assert(irq);
+    ++static_cast<CallbackCalls *>(context)->alternate;
 }
 
 int main()
@@ -226,6 +245,12 @@ int main()
     std::vector<uint32_t> first, second;
     assert(a.register_classic_rx_callback(capture, &first) && a.register_classic_rx_callback(capture, &first));
     assert(b.register_classic_rx_callback(capture, &second));
+    CallbackCalls shared_context, other_context, overflow, late;
+    assert(b.register_classic_rx_callback(count_primary, &shared_context));
+    assert(b.register_classic_rx_callback(count_primary, &other_context));
+    assert(b.register_classic_rx_callback(count_alternate, &shared_context));
+    assert(b.register_classic_rx_callback(count_primary, &shared_context)); // same pair, even at capacity
+    assert(!b.register_classic_rx_callback(count_primary, &overflow));
     auto unchanged = diagnostics(a_id);
     assert(unchanged.state == Fd::StartState::NotStarted &&
            !Fd::get_port_diagnostics(static_cast<Fd::PortId>(42), unchanged) &&
@@ -268,8 +293,14 @@ int main()
     nvic_enabled[4] = false;
     assert(Fd::start_port(b_id) && diagnostics(b_id).state == Fd::StartState::Ready);
     assert(nvic_enabled[1] && !nvic_enabled[4] && !nvic_enabled[2] && !nvic_enabled[5]);
+    assert(!a.register_classic_rx_callback(count_primary, &late)); // A still has free slots.
+    assert(!b.register_classic_rx_callback(count_primary, &shared_context));
 
     Can::Frame frame;
+    frame.id = 0x7FFU;
+    assert(a.send_classic(frame) == Can::TxResult::Queued);
+    assert(last_header.IdType == FDCAN_STANDARD_ID && last_header.Identifier == 0x7FFU &&
+           last_header.TxFrameType == FDCAN_DATA_FRAME && last_header.DataLength == 0U);
     frame.id = 0x800U;
     assert(a.send_classic(frame) == Can::TxResult::InvalidFrame);
     frame.is_extended_id = true;
@@ -286,6 +317,10 @@ int main()
     assert(a.send_classic(frame) == Can::TxResult::Queued);
     assert(last_header.IdType == FDCAN_EXTENDED_ID && last_header.Identifier == frame.id &&
            last_header.DataLength == 8 && last_data[0] == 0xBC);
+    frame.id = 0x1FFFFFFFU;
+    assert(a.send_classic(frame) == Can::TxResult::Queued && last_header.Identifier == 0x1FFFFFFFU);
+    frame.id = 0x20000000U;
+    assert(a.send_classic(frame) == Can::TxResult::InvalidFrame && last_header.Identifier == 0x1FFFFFFFU);
 
     auto &rx_a = ports[0].rx;
     const FDCAN_RxHeaderTypeDef valid{0x10, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, 8, 0, 0};
@@ -296,6 +331,8 @@ int main()
     service(hfdcan1, true);
     service(hfdcan2, true);
     assert(first.empty() && second == std::vector<uint32_t>{0x10});
+    assert(shared_context.primary == 1 && shared_context.alternate == 1 &&
+           other_context.primary == 1 && overflow.primary == 0 && late.primary == 0);
     ports[0].lost = true;
     ports[0].bus_off_changed = true;
     service(hfdcan1, true);
@@ -358,6 +395,15 @@ int main()
            first_report.fifo0_lost_events == 1 && first_report.bus_off_transitions == 1);
     assert(second_report.rx_read_errors == 0 && second_report.fifo0_lost_events == 0 &&
            second_report.bus_off_transitions == 0);
+    auto &rx_b = ports[1].rx;
+    rx_b.push_back({0x20000000U, FDCAN_EXTENDED_ID, FDCAN_DATA_FRAME, 0, 0, 0});
+    rx_b.push_back({0x7FFU, FDCAN_STANDARD_ID, FDCAN_DATA_FRAME, 0, 0, 0});
+    service(hfdcan2, true);
+    assert((second == std::vector<uint32_t>{0x10, 0x7FFU}));
+    assert(shared_context.primary == 2 && shared_context.alternate == 2 &&
+           other_context.primary == 2 && overflow.primary == 0 && late.primary == 0);
+
     std::puts("PASS: startup isolation, pending RF0N, rollback fault, diagnostics");
     std::puts("PASS: Classic CAN, safe DLC, recovery, 16-frame budget, empty-read RF0N races and port isolation");
+    std::puts("PASS: frame boundaries, callback capacity, deduplication and startup freeze");
 }
