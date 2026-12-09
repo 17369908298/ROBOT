@@ -1,59 +1,51 @@
-/**
- * @file fdcan_bus.hpp
- * @author 竹节虫 (k.yixiang@qq.com)
- * @brief FDCAN总线抽象接口
- * @version 0.0.1
- * @date 2026-09-15
- *
- * @copyright SZPU-RCIA (c) 2026
- *
- */
-
 #pragma once
-#include "fdcan_device.hpp"
-#include <cstdint>
 
-namespace HAL::FDCAN
-{
+#include "../../Common/classic_can.hpp"
 
-// FDCAN设备ID枚举
-enum class FdcanDeviceId : uint8_t
+namespace HAL {
+namespace FDCAN {
+
+enum class PortId : uint8_t
 {
-    HAL_Fdcan1 = 0,
-    HAL_Fdcan2 = 1,
-    HAL_Fdcan3 = 2,
-    // 可以在此处添加更多FDCAN设备，无需修改接口
-    MAX_DEVICES
+    Fdcan1,
+    Fdcan2,
+    Fdcan3
 };
 
-// FDCAN总线抽象接口
-class IFdcanBus
+enum class StartState : uint8_t
 {
-  public:
-    virtual ~IFdcanBus() = default;
-
-    // 获取指定ID的FDCAN设备
-    virtual IFdcanDevice &get_device(FdcanDeviceId id) = 0;
-
-    // 便捷访问方法（对标 UART 的 get_uart1() / get_uart5()）
-    IFdcanDevice &get_fdcan1()
-    {
-        return get_device(FdcanDeviceId::HAL_Fdcan1);
-    }
-    IFdcanDevice &get_fdcan2()
-    {
-        return get_device(FdcanDeviceId::HAL_Fdcan2);
-    }
-    IFdcanDevice &get_fdcan3()
-    {
-        return get_device(FdcanDeviceId::HAL_Fdcan3);
-    }
-
-    // 检查指定ID的设备是否存在
-    virtual bool has_device(FdcanDeviceId id) const = 0;
+    NotStarted,
+    Starting,
+    Ready,
+    RetryableFailure,
+    RollbackFailed
 };
 
-// 获取FDCAN总线单例实例
-IFdcanBus &get_fdcan_bus_instance();
+enum class StartError : uint8_t
+{
+    None,
+    InvalidConfiguration,
+    Filter,
+    GlobalFilter,
+    Start,
+    Notification
+};
 
-} // namespace HAL::FDCAN
+struct PortDiagnostics
+{
+    StartState state;
+    StartError last_start_error;
+    uint32_t rx_read_errors;
+    uint32_t fifo0_lost_events;
+    uint32_t bus_off_transitions;
+};
+
+// Physical port selection belongs to the board. Lookup has no HAL side effects.
+ClassicCan::ICanPort *get_port(PortId id);
+// Start from foreground after CubeMX initialization and listener registration.
+bool start_port(PortId id);
+// Read one consistent snapshot. An invalid ID leaves output untouched.
+bool get_port_diagnostics(PortId id, PortDiagnostics &output);
+
+} // namespace FDCAN
+} // namespace HAL

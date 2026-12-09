@@ -22,6 +22,7 @@
 #include "stm32h7xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "fdcan_irq.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -259,6 +260,7 @@ void FDCAN1_IT0_IRQHandler(void)
   /* USER CODE END FDCAN1_IT0_IRQn 0 */
   HAL_FDCAN_IRQHandler(&hfdcan1);
   /* USER CODE BEGIN FDCAN1_IT0_IRQn 1 */
+  mc02_fdcan_software_irq(&hfdcan1);
 
   /* USER CODE END FDCAN1_IT0_IRQn 1 */
 }
@@ -273,6 +275,7 @@ void FDCAN2_IT0_IRQHandler(void)
   /* USER CODE END FDCAN2_IT0_IRQn 0 */
   HAL_FDCAN_IRQHandler(&hfdcan2);
   /* USER CODE BEGIN FDCAN2_IT0_IRQn 1 */
+  mc02_fdcan_software_irq(&hfdcan2);
 
   /* USER CODE END FDCAN2_IT0_IRQn 1 */
 }
@@ -483,6 +486,7 @@ void FDCAN3_IT0_IRQHandler(void)
   /* USER CODE END FDCAN3_IT0_IRQn 0 */
   HAL_FDCAN_IRQHandler(&hfdcan3);
   /* USER CODE BEGIN FDCAN3_IT0_IRQn 1 */
+  mc02_fdcan_software_irq(&hfdcan3);
 
   /* USER CODE END FDCAN3_IT0_IRQn 1 */
 }

@@ -3,12 +3,12 @@
 
 #pragma once
 
-#include "../user/core/BSP/Common/StateWatch/state_watch.hpp"
-
-#include "../user/core/HAL/CAN/can_hal.hpp"
+#include "../../HAL/Common/classic_can.hpp"
 
 namespace BSP::Motor
 {
+    namespace ClassicCan = HAL::ClassicCan;
+
     // 默认保持双精度；需要单精度存储和运算的驱动可显式选择 float。
     template <uint8_t N, typename ValueType = double> class MotorBase
     {
@@ -32,62 +32,28 @@ namespace BSP::Motor
         // 国际单位数据
         UnitData unit_data_[N]{};
         uint32_t feedback_tick_[N]{};
-        // 设备在线检测
-        BSP::WATCH_STATE::StateWatch state_watch_[N];
-        // 首帧反馈前不能仅凭距 tick=0 未超时就判在线，防止使用默认角度记录原点。
+        // 首帧反馈前保持离线，接收时间为 0 也可以是有效反馈。
         bool feedback_received_[N]{};
-        // 数据
-        virtual void Parse(const HAL::CAN::Frame &frame) = 0;
+        virtual void Parse(const ClassicCan::ICanPort &source, const ClassicCan::Frame &frame,
+                           uint32_t received_ms) = 0;
         bool is_Enable = false;
 
+        static constexpr bool valid_slot(uint8_t slot) { return slot > 0 && slot <= N; }
+
+        void updateTimestamp(uint8_t slot, uint32_t received_ms)
+        {
+            feedback_tick_[slot - 1] = received_ms;
+            feedback_received_[slot - 1] = true;
+        }
+
     public:
-        MotorBase(uint32_t timeThreshold = 100)
-            : state_watch_{}  // 确保数组被默认初始化
+        explicit MotorBase(uint32_t feedback_timeout_ms = 100) : feedback_timeout_ms_(feedback_timeout_ms) {}
+
+        bool isConnectedAt(uint8_t slot, uint32_t now_ms) const
         {
-            for (int i = 0; i < N; i++) 
-            {
-                // 直接构造 StateWatch 对象
-                state_watch_[i] = BSP::WATCH_STATE::StateWatch(timeThreshold);
-            }
+            return hasFeedback(slot) && uint32_t(now_ms - feedback_tick_[slot - 1]) < feedback_timeout_ms_;
         }
 
-        /**
-         * @brief 
-         * 
-         * @param id 电机个数id
-         */
-        void updateTimestamp(uint8_t id)
-        {
-            if (id > 0 && id <= N)
-            {
-                state_watch_[id - 1].UpdateLastTime();
-                feedback_received_[id - 1] = true;
-                feedback_tick_[id - 1] = HAL_GetTick();
-            }
-        }
-
-        /**
-         * @brief 
-         * 
-         * @param id_state 状态id，对应电机个数
-         * @param id_ring 对应can接收id
-         * @return true 
-         * @return false 
-         */
-        bool isConnected(uint8_t id_state, uint8_t id_ring)
-        {
-            if (id_state > 0 && id_state <= N)
-            {
-                if (!feedback_received_[id_state - 1])
-                    return false;
-                state_watch_[id_state - 1].UpdateTime();
-                state_watch_[id_state - 1].CheckStatus();
-                const bool online = state_watch_[id_state - 1].GetStatus() == BSP::WATCH_STATE::Status::ONLINE;
-                //BSP::BUZZER::setMotorOnline(id_ring, online);
-                return online;
-            }
-            return false;
-        }
         /**
          * @brief 获取角度
          *
@@ -95,11 +61,11 @@ namespace BSP::Motor
          * 0x200，也就是1,
          * @return float
          */
-        uint32_t getFeedbackTick(uint8_t id) const { return id>0 && id<=N ? feedback_tick_[id-1] : 0U; }
-        bool hasFeedback(uint8_t id) const {return id>0 && id<=N && feedback_received_[id-1];}
+        uint32_t getFeedbackTick(uint8_t id) const { return valid_slot(id) ? feedback_tick_[id - 1] : 0U; }
+        bool hasFeedback(uint8_t id) const { return valid_slot(id) && feedback_received_[id - 1]; }
         float getAngleDeg(uint8_t id)
         {
-            return this->unit_data_[id - 1].angle_Deg;
+            return valid_slot(id) ? this->unit_data_[id - 1].angle_Deg : 0.0f;
         }
 
         /**
@@ -110,7 +76,7 @@ namespace BSP::Motor
          */
         float getAngleRad(uint8_t id)
         {
-            return this->unit_data_[id - 1].angle_Rad;
+            return valid_slot(id) ? this->unit_data_[id - 1].angle_Rad : 0.0f;
         }
 
         /**
@@ -121,7 +87,7 @@ namespace BSP::Motor
          */
         float getLastAngleDeg(uint8_t id)
         {
-            return this->unit_data_[id - 1].last_angle;
+            return valid_slot(id) ? this->unit_data_[id - 1].last_angle : 0.0f;
         }
 
         /**
@@ -132,7 +98,7 @@ namespace BSP::Motor
          */
         float getAddAngleDeg(uint8_t id)
         {
-            return this->unit_data_[id - 1].add_angle;
+            return valid_slot(id) ? this->unit_data_[id - 1].add_angle : 0.0f;
         }
 
         /**
@@ -144,8 +110,9 @@ namespace BSP::Motor
         float getAddAngleRad(uint8_t id)
         {
             // 内部累计值以度保存；仅在读取时转为 rad，保留多圈累计量。
-            return this->unit_data_[id - 1].add_angle *
-                   static_cast<ValueType>(3.14159265358979323846 / 180.0);
+            return valid_slot(id) ? this->unit_data_[id - 1].add_angle *
+                                        static_cast<ValueType>(3.14159265358979323846 / 180.0)
+                                  : 0.0f;
         }
 
         /**
@@ -156,7 +123,7 @@ namespace BSP::Motor
          */
         float getVelocityRads(uint8_t id)
         {
-            return this->unit_data_[id - 1].velocity_Rad;
+            return valid_slot(id) ? this->unit_data_[id - 1].velocity_Rad : 0.0f;
         }
 
         /**
@@ -167,7 +134,7 @@ namespace BSP::Motor
          */
         float getVelocityRpm(uint8_t id)
         {
-            return this->unit_data_[id - 1].velocity_Rpm;
+            return valid_slot(id) ? this->unit_data_[id - 1].velocity_Rpm : 0.0f;
         }
 
         /**
@@ -178,7 +145,7 @@ namespace BSP::Motor
          */
         float getCurrent(uint8_t id)
         {
-            return this->unit_data_[id - 1].current_A;
+            return valid_slot(id) ? this->unit_data_[id - 1].current_A : 0.0f;
         }
 
         /**
@@ -189,7 +156,7 @@ namespace BSP::Motor
          */
         float getTorque(uint8_t id)
         {
-            return this->unit_data_[id - 1].torque_Nm;
+            return valid_slot(id) ? this->unit_data_[id - 1].torque_Nm : 0.0f;
         }
 
         /**
@@ -200,7 +167,7 @@ namespace BSP::Motor
          */
         float getTemperature(uint8_t id)
         {
-            return this->unit_data_[id - 1].temperature_C;
+            return valid_slot(id) ? this->unit_data_[id - 1].temperature_C : 0.0f;
         }
 
         /**
@@ -208,11 +175,11 @@ namespace BSP::Motor
          *
          * @return 掉线的电机编号（1-N），如果都在线则返回0
          */
-        uint8_t getOfflineStatus()
+        uint8_t getOfflineStatus(uint32_t now_ms) const
         {
             for (uint8_t i = 0; i < N; i++)
             {
-                if (this->state_watch_[i].GetStatus() != BSP::WATCH_STATE::Status::ONLINE)
+                if (!isConnectedAt(i + 1, now_ms))
                 {
                     return i + 1; // 返回掉线电机的编号（从1开始计数）
                 }
@@ -241,6 +208,8 @@ namespace BSP::Motor
             this->is_Enable = is_Enable;
         }
 
+    private:
+        const uint32_t feedback_timeout_ms_;
     };
 } // namespace BSP::Motor
 

@@ -4,8 +4,8 @@
 #pragma once
 #include <cstring>
 #include <cmath>
-#include "../user/core/BSP/Motor/MotorBase.hpp"
-#include "../user/core/HAL/CAN/can_hal.hpp"
+#include <limits>
+#include "../MotorBase.hpp"
 
 namespace BSP::Motor::DM
 {
@@ -107,8 +107,8 @@ enum Model
          */
         DMMotorBase(uint16_t Init_id, const uint8_t (&recv_ids)[N], const uint32_t (&send_ids)[N],
                     Parameters params,
-                    HAL::CAN::CanDeviceId fdcan_device_id = HAL::CAN::CanDeviceId::HAL_Can2, bool unsigned_output_encoder=false)
-            : init_address(Init_id), params_(params), fdcan_device_id_(fdcan_device_id), unsigned_output_encoder_(unsigned_output_encoder)
+                    ClassicCan::ICanPort *port, bool unsigned_output_encoder=false)
+            : init_address(Init_id), unsigned_output_encoder_(unsigned_output_encoder), params_(params), port_(port)
         {
             for (uint8_t i = 0; i < N; ++i)
             {
@@ -163,11 +163,16 @@ enum Model
         /**
          * @brief 解析CAN数据
          */
-        void Parse(const HAL::CAN::Frame &frame) override
+        void Parse(const ClassicCan::ICanPort &source, const ClassicCan::Frame &frame,
+                   uint32_t received_ms) override
         {
+            if (&source != port_ || frame.dlc != 8U || frame.is_extended_id || frame.is_remote_frame ||
+                !ClassicCan::valid(frame))
+                return;
+
             for (uint8_t i = 0; i < N; ++i)
             {
-                if (frame.dlc == 8U && !frame.is_extended_id && !frame.is_remote_frame && frame.id == init_address + recv_idxs_[i])
+                if (frame.id == static_cast<uint32_t>(init_address) + recv_idxs_[i])
                 {
                     const uint8_t* pData = frame.data;
                         
@@ -180,7 +185,7 @@ enum Model
                     feedback_[i].T_Rotor = pData[7];
 
                     Configure(i);
-                    this->updateTimestamp(i + 1);                       
+                    this->updateTimestamp(i + 1, received_ms);
                 }
             }
         }
@@ -188,11 +193,10 @@ enum Model
         /**
          * @brief DM电机的MIT控制方法
          */
-        uint8_t getError(uint8_t id) const {return id>0 && id<=N ? feedback_[id-1].err : 15U;}
-        void ctrl_Mit(uint8_t id, float _pos, float _vel, 
+        uint8_t getError(uint8_t id) const { return this->valid_slot(id) ? feedback_[id - 1].err : 15U; }
+        ClassicCan::TxResult ctrl_Mit(uint8_t id, float _pos, float _vel,
                 float _KP, float _KD, float _torq)
         {
-            if(id<1 || id>N) return;
             if(!std::isfinite(_pos)||!std::isfinite(_vel)||!std::isfinite(_KP)||!std::isfinite(_KD)||!std::isfinite(_torq)) {_pos=_vel=_KP=_KD=_torq=0.0f;}
             uint16_t pos_tmp, vel_tmp, kp_tmp, kd_tmp, tor_tmp;
             pos_tmp = float_to_uint(_pos, params_.P_MIN, params_.P_MAX, 16);
@@ -201,173 +205,85 @@ enum Model
             kd_tmp = float_to_uint(_KD, params_.KD_MIN, params_.KD_MAX, 12);
             tor_tmp = float_to_uint(_torq, params_.T_MIN, params_.T_MAX, 12);
 
-            uint8_t send_data[8];
-            send_data[0] = (pos_tmp >> 8);
-            send_data[1] = (pos_tmp);
-            send_data[2] = (vel_tmp >> 4);
-            send_data[3] = ((vel_tmp & 0xF) << 4) | (kp_tmp >> 8);
-            send_data[4] = kp_tmp;
-            send_data[5] = (kd_tmp >> 4);
-            send_data[6] = ((kd_tmp & 0xF) << 4) | (tor_tmp >> 8);
-            send_data[7] = tor_tmp;
+            uint8_t send_data_bytes[8];
+            send_data_bytes[0] = (pos_tmp >> 8);
+            send_data_bytes[1] = (pos_tmp);
+            send_data_bytes[2] = (vel_tmp >> 4);
+            send_data_bytes[3] = ((vel_tmp & 0xF) << 4) | (kp_tmp >> 8);
+            send_data_bytes[4] = kp_tmp;
+            send_data_bytes[5] = (kd_tmp >> 4);
+            send_data_bytes[6] = ((kd_tmp & 0xF) << 4) | (tor_tmp >> 8);
+            send_data_bytes[7] = tor_tmp;
 
-            HAL::CAN::Frame frame;
-            frame.id = send_idxs_[id - 1];
-            frame.dlc = 8;
-            memcpy(frame.data, send_data, sizeof(send_data));
-            frame.is_extended_id = false;
-            frame.is_remote_frame = false;
-            
-            HAL::CAN::get_can_bus_instance().get_device(fdcan_device_id_).send(frame);
+            return send_data(id, 0U, send_data_bytes);
         }
 
-
-        /**
-         * @brief DM电机的角度速度控制方法
-         */
-        void ctrl_AngleVelocity(uint8_t id, float _pos, float _vel)
+        /** @brief DM 电机位置速度控制 */
+        ClassicCan::TxResult ctrl_AngleVelocity(uint8_t id, float _pos, float _vel)
         {
             uint8_t data[8];
-            uint8_t *pbuf, *vbuf;
-
-            pbuf = (uint8_t*)&_pos;
-            vbuf = (uint8_t*)&_vel;
-
-            for (int i = 0; i < 4; ++i) 
-            {
-                data[i] = pbuf[i];
-                data[4 + i] = vbuf[i];
-            }
-
-            HAL::CAN::Frame frame;
-            frame.id = 0X100 + send_idxs_[id - 1];
-            frame.dlc = 8;
-            memcpy(frame.data, data, sizeof(data));
-            frame.is_extended_id = false;
-            frame.is_remote_frame = false;
-            
-            HAL::CAN::get_can_bus_instance().get_device(fdcan_device_id_).send(frame);
+            encode_float_le(data, _pos);
+            encode_float_le(data + 4, _vel);
+            return send_data(id, Parameters::PosVelMode, data);
         }
 
-        /**
-         * @brief DM电机的速度控制方法
-         */
-        void ctrl_Velocity(uint8_t id, float _vel)
+        /** @brief DM 电机速度控制 */
+        ClassicCan::TxResult ctrl_Velocity(uint8_t id, float _vel)
         {
-            uint8_t data[8] = {0};
-            uint8_t *vbuf = (uint8_t*)&_vel;
-
-            for (int i = 0; i < 4; ++i) 
-            {
-                data[i] = vbuf[i];
-            }
-
-            HAL::CAN::Frame frame;
-            frame.id = 0X200 + send_idxs_[id - 1];
-            frame.dlc = 8;
-            memcpy(frame.data, data, sizeof(data));
-            frame.is_extended_id = false;
-            frame.is_remote_frame = false;
-            
-            HAL::CAN::get_can_bus_instance().get_device(fdcan_device_id_).send(frame);
+            uint8_t data[8]{};
+            encode_float_le(data, _vel);
+            return send_data(id, Parameters::VelMode, data);
         }
 
+        ClassicCan::TxResult On(uint8_t id, Model mod) { return send_request(id, mod, 0xFC); }
+        ClassicCan::TxResult Off(uint8_t id, Model mod) { return send_request(id, mod, 0xFD); }
+        ClassicCan::TxResult ClearErr(uint8_t id, Model mod) { return send_request(id, mod, 0xFB); }
 
-        /**
-         * @brief 使能DM电机
-         * @param mod 模式可以有3种: MIT = 0, ANGLEVELOCITY = 1, VELOCITY = 2
-         */
-        void On(uint8_t id, Model mod)
+    private:
+        static void encode_float_le(uint8_t *data, float value)
         {
-            uint8_t send_data[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFC};
-            
-            HAL::CAN::Frame frame;
-            if(mod == Model::MIT)
-            {
-                frame.id = send_idxs_[id - 1];
-            }
-            else if(mod == Model::ANGLEVELOCITY)
-            {
-                frame.id = 0x100 + send_idxs_[id - 1];
-            }
-            else if(mod == Model::VELOCITY)
-            {
-                frame.id = 0x200 + send_idxs_[id - 1];
-            }
-            frame.dlc = 8;
-            memcpy(frame.data, send_data, sizeof(send_data));
-            frame.is_extended_id = false;
-            frame.is_remote_frame = false;
-            
-            HAL::CAN::get_can_bus_instance().get_device(fdcan_device_id_).send(frame);
-        }
-        
-        /**
-         * @brief 失能DM电机
-         * @param mod 模式可以有3种: MIT = 0, ANGLEVELOCITY = 1, VELOCITY = 2
-         */
-        void Off(uint8_t id, Model mod)
-        {
-            uint8_t send_data[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFD};
-
-            HAL::CAN::Frame frame;
-            if(mod == Model::MIT)
-            {
-                frame.id = send_idxs_[id - 1];
-            }
-            else if(mod == Model::ANGLEVELOCITY)
-            {
-                frame.id = 0x100 + send_idxs_[id - 1];
-            }
-            else if(mod == Model::VELOCITY)
-            {
-                frame.id = 0x200 + send_idxs_[id - 1];
-            }
-            frame.dlc = 8;
-            memcpy(frame.data, send_data, sizeof(send_data));
-            frame.is_extended_id = false;
-            frame.is_remote_frame = false;
-            
-            HAL::CAN::get_can_bus_instance().get_device(fdcan_device_id_).send(frame);
+            static_assert(sizeof(float) == sizeof(uint32_t) && std::numeric_limits<float>::is_iec559,
+                          "DM position and velocity use IEEE-754 binary32");
+            uint32_t bits;
+            std::memcpy(&bits, &value, sizeof(bits));
+            for (unsigned i = 0; i < 4; ++i)
+                data[i] = static_cast<uint8_t>(bits >> (8U * i));
         }
 
-        /**
-         * @brief 清除DM电机错误
-         * @param mod 模式可以有3种: MIT = 0, ANGLEVELOCITY = 1, VELOCITY = 2
-         */
-        void ClearErr(uint8_t id, Model mod)
+        ClassicCan::TxResult send_data(uint8_t slot, uint32_t offset, const uint8_t (&data)[8])
         {
-            uint8_t send_data[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFB};
+            if (!this->valid_slot(slot) || send_idxs_[slot - 1] > 0x7FFU - offset)
+                return ClassicCan::TxResult::InvalidFrame;
+            if (port_ == nullptr)
+                return ClassicCan::TxResult::NotStarted;
 
-            HAL::CAN::Frame frame;
-            if(mod == Model::MIT)
+            ClassicCan::Frame frame{};
+            frame.id = offset + send_idxs_[slot - 1];
+            frame.dlc = sizeof(data);
+            std::memcpy(frame.data, data, sizeof(data));
+            return port_->send_classic(frame);
+        }
+
+        ClassicCan::TxResult send_request(uint8_t slot, Model mode, uint8_t opcode)
+        {
+            const uint8_t data[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, opcode};
+            switch (mode)
             {
-                frame.id = send_idxs_[id - 1];
+            case Model::MIT: return send_data(slot, 0U, data);
+            case Model::ANGLEVELOCITY: return send_data(slot, Parameters::PosVelMode, data);
+            case Model::VELOCITY: return send_data(slot, Parameters::VelMode, data);
             }
-            else if(mod == Model::ANGLEVELOCITY)
-            {
-                frame.id = 0x100 + send_idxs_[id - 1];
-            }
-            else if(mod == Model::VELOCITY)
-            {
-                frame.id = 0x200 + send_idxs_[id - 1];
-            }
-            frame.dlc = 8;
-            memcpy(frame.data, send_data, sizeof(send_data));
-            frame.is_extended_id = false;
-            frame.is_remote_frame = false;
-            
-            HAL::CAN::get_can_bus_instance().get_device(fdcan_device_id_).send(frame);
+            return ClassicCan::TxResult::InvalidFrame;
         }
 
     protected:
-        const int16_t init_address;
+        const uint16_t init_address;
         uint8_t recv_idxs_[N];
         uint32_t send_idxs_[N];
         DMMotorfeedback feedback_[N]{};
         bool unsigned_output_encoder_;
         Parameters params_;
-        HAL::CAN::CanDeviceId fdcan_device_id_;
+        ClassicCan::ICanPort *const port_;
     };
 
     /**
@@ -378,10 +294,10 @@ enum Model
     {
     public:
         J4310(uint16_t Init_id, const uint8_t (&ids)[N], const uint32_t (&send_idxs)[N],
-              HAL::CAN::CanDeviceId fdcan_device_id = HAL::CAN::CanDeviceId::HAL_Can2)
+              ClassicCan::ICanPort *port)
             : DMMotorBase<N>(Init_id, ids, send_idxs, 
                             Parameters(-3.14159f, 3.14159f, -30.0f, 30.0f, -3.0f, 3.0f, 0.0f, 500.0f, 0.0f, 5.0f),
-                            fdcan_device_id)
+                            port)
         {
         }
     };
@@ -394,10 +310,10 @@ enum Model
     {
     public:
         S2325(uint16_t Init_id, const uint8_t (&ids)[N], const uint32_t (&send_idxs)[N],
-              HAL::CAN::CanDeviceId fdcan_device_id = HAL::CAN::CanDeviceId::HAL_Can2)
+              ClassicCan::ICanPort *port)
             : DMMotorBase<N>(Init_id, ids, send_idxs,
                             Parameters(-3.14159f, 3.14159f, -50.0f, 50.0f, -10.0f, 10.0f, 0.0f, 500.0f, 0.0f, 5.0f),
-                            fdcan_device_id)
+                            port)
         {
         }
     };
@@ -407,11 +323,11 @@ enum Model
     {
     public:
         J4340(uint16_t Init_id, const uint8_t (&ids)[N], const uint32_t (&send_idxs)[N],
-              HAL::CAN::CanDeviceId fdcan_device_id = HAL::CAN::CanDeviceId::HAL_Can2)
+              ClassicCan::ICanPort *port)
             : DMMotorBase<N>(Init_id, ids, send_idxs, 
                             Parameters(-3.14f, 3.14f, -10.0f, 10.0f,
                                        -27.0f, 27.0f, 0.0f, 500.0f, 0.0f, 5.0f),
-                            fdcan_device_id)
+                            port)
         {
         }
     };
@@ -420,13 +336,13 @@ enum Model
     // MIT command limits match the original Omni driver, without altering legacy J4310.
     template<uint8_t N> class J4310_2EC : public DMMotorBase<N> {
     public:
-        J4310_2EC(uint16_t base,const uint8_t (&rx)[N],const uint32_t (&tx)[N],HAL::CAN::CanDeviceId bus)
-        :DMMotorBase<N>(base,rx,tx,Parameters(-3.14159265358979323846f,3.14159265358979323846f,-30,30,-12.5f,12.5f,0,500,0,5),bus,true){}
+        J4310_2EC(uint16_t base,const uint8_t (&rx)[N],const uint32_t (&tx)[N],ClassicCan::ICanPort *port)
+        :DMMotorBase<N>(base,rx,tx,Parameters(-3.14159265358979323846f,3.14159265358979323846f,-30,30,-12.5f,12.5f,0,500,0,5),port,true){}
     };
     template<uint8_t N> class J6006_2EC : public DMMotorBase<N> {
     public:
-        J6006_2EC(uint16_t base,const uint8_t (&rx)[N],const uint32_t (&tx)[N],HAL::CAN::CanDeviceId bus)
-        :DMMotorBase<N>(base,rx,tx,Parameters(-3.14159265358979323846f,3.14159265358979323846f,-30,30,-12,12,0,500,0,5),bus,true){}
+        J6006_2EC(uint16_t base,const uint8_t (&rx)[N],const uint32_t (&tx)[N],ClassicCan::ICanPort *port)
+        :DMMotorBase<N>(base,rx,tx,Parameters(-3.14159265358979323846f,3.14159265358979323846f,-30,30,-12,12,0,500,0,5),port,true){}
     };
 } // namespace BSP::Motor::DM
 
