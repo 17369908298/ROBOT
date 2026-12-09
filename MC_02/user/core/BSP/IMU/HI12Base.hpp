@@ -9,7 +9,6 @@ namespace BSP::IMU
 {
     class HI12Base
     {
-        uint32_t feedback_tick_ = 0U;
         public:
             HI12Base(int timeThreshold = 100) : statewatch_(timeThreshold) 
             {
@@ -104,11 +103,9 @@ namespace BSP::IMU
             }
 
             
-            uint32_t GetFeedbackTick() const { return feedback_tick_; }
             void updateTimestamp()
             {
                 statewatch_.UpdateLastTime();
-                feedback_tick_ = HAL_GetTick();
             }
 
             bool isConnected()

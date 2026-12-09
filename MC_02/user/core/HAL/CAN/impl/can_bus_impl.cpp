@@ -10,8 +10,8 @@ CanBus &CanBus::instance()
     // 懒汉模式：在第一次获取实例时初始化
     if (!instance.initialized_)
     {
-        instance.initialized_ = true;
         instance.init();
+        instance.initialized_ = true;
     }
     return instance;
 }

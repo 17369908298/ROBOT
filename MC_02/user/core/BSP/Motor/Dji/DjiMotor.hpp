@@ -5,13 +5,12 @@
 // 基础DJI电机实现
 #include "../user/core/BSP/Motor/MotorBase.hpp"
 #include "../user/core/BSP/Common/StateWatch/state_watch.hpp"
-#include "can.h"
+#include "fdcan.h"
 #include <cstdint>
 #include <cstring> // 添加头文件
-
+#define PI 3.14159265358979323846
 namespace BSP::Motor::Dji
 {
-inline constexpr double PI = 3.14159265358979323846;
 // 参数结构体定义
 struct Parameters
 {
@@ -61,7 +60,7 @@ template <uint8_t N> class DjiMotorBase : public MotorBase<N>
      * @param params 初始化转换国际单位的参数
      */
     DjiMotorBase(uint16_t Init_id, const uint8_t (&recv_idxs)[N], uint32_t send_idxs, Parameters params,
-                 HAL::CAN::CanDeviceId fdcan_device_id = HAL::CAN::CanDeviceId::HAL_Can1)
+                 HAL::FDCAN::FdcanDeviceId fdcan_device_id = HAL::FDCAN::FdcanDeviceId::HAL_Fdcan1)
         : init_address(Init_id), fdcan_device_id_(fdcan_device_id), params_(params)
     {
         // 初始化 recv_idxs_ 和 send_idxs_
@@ -80,13 +79,13 @@ template <uint8_t N> class DjiMotorBase : public MotorBase<N>
      * @param RxHeader  接收数据的句柄
      * @param pData     接收数据的缓冲区
      */
-    void Parse(const HAL::CAN::Frame &frame) override
+    void Parse(const HAL::FDCAN::Frame &frame) override
     {
         const uint16_t received_id = frame.id;
 
         for (uint8_t i = 0; i < N; ++i)
         {
-            if (frame.dlc == 8U && !frame.is_extended_id && !frame.is_remote_frame && received_id == init_address + recv_idxs_[i])
+            if (received_id == init_address + recv_idxs_[i])
             {
                 memcpy(&feedback_[i], frame.data, sizeof(DjiMotorfeedback));
 
@@ -109,7 +108,6 @@ template <uint8_t N> class DjiMotorBase : public MotorBase<N>
      */
     void setCAN(int16_t data, int id)
     {
-        if (id < 1 || id > 4) return;
         msd.data[(id - 1) * 2] = data >> 8;
         msd.data[(id - 1) * 2 + 1] = data << 8 >> 8;
     }
@@ -123,14 +121,14 @@ template <uint8_t N> class DjiMotorBase : public MotorBase<N>
     void sendCAN()
     {
         // 修改此处以适应新的CAN接口
-        HAL::CAN::Frame frame;
+        HAL::FDCAN::Frame frame;
         frame.id = send_idxs_;
         frame.dlc = 8;
         memcpy(frame.data, msd.data, 8);
         frame.is_extended_id = false;
         frame.is_remote_frame = false;
         
-        HAL::CAN::get_can_bus_instance().get_device(fdcan_device_id_).send(frame);
+        HAL::FDCAN::get_fdcan_bus_instance().get_device(fdcan_device_id_).send(frame);
     }
 
   protected:
@@ -185,7 +183,6 @@ template <uint8_t N> class DjiMotorBase : public MotorBase<N>
 
         this->unit_data_[i].temperature_C = feedback_[i].temperature;
 
-        if (!this->feedback_received_[i]) {this->unit_data_[i].last_angle=this->unit_data_[i].angle_Deg; this->unit_data_[i].add_angle=0.0;}
         double lastData = this->unit_data_[i].last_angle;
         double Data = this->unit_data_[i].angle_Deg;
 
@@ -204,8 +201,8 @@ template <uint8_t N> class DjiMotorBase : public MotorBase<N>
     DjiMotorfeedback feedback_[N]; // 反馈数据
     uint8_t recv_idxs_[N];         // ID索引
     uint32_t send_idxs_;
-    HAL::CAN::CanDeviceId fdcan_device_id_;
-    HAL::CAN::Frame msd{};
+    HAL::FDCAN::FdcanDeviceId fdcan_device_id_;
+    HAL::FDCAN::Frame msd;
 
 
 
@@ -222,11 +219,10 @@ template <uint8_t N> class DjiMotorBase : public MotorBase<N>
 template <uint8_t N> class GM2006 : public DjiMotorBase<N>
 {
   public:
-    GM2006(uint16_t Init_id, const uint8_t (&recv_idxs)[N], uint32_t send_idxs,
-           HAL::CAN::CanDeviceId can_device_id=HAL::CAN::CanDeviceId::HAL_Can1, double reduction_ratio=36.0)
+    GM2006(uint16_t Init_id, const uint8_t (&recv_idxs)[N], uint32_t send_idxs)
         : DjiMotorBase<N>(Init_id, recv_idxs, send_idxs,
                           // 直接构造参数对象
-                          Parameters(reduction_ratio, 0.18 / 36.0, 16384, 10, 8192), can_device_id)
+                          Parameters(36.0, 0.18 / 36.0, 16384, 10, 8192))
     {
     }
 };
@@ -255,7 +251,7 @@ template <uint8_t N> class GM3508 : public DjiMotorBase<N>
      * @param reduction_ratio 累计角度和速度的减速比，1 为转子端
      */
     GM3508(uint16_t Init_id, const uint8_t (&recv_idxs)[N], uint32_t send_idxs,
-           HAL::CAN::CanDeviceId fdcan_device_id = HAL::CAN::CanDeviceId::HAL_Can1,
+           HAL::FDCAN::FdcanDeviceId fdcan_device_id = HAL::FDCAN::FdcanDeviceId::HAL_Fdcan1,
            double reduction_ratio = 1.0)
         : DjiMotorBase<N>(Init_id, recv_idxs, send_idxs,
                           // 直接构造参数对象
@@ -286,11 +282,10 @@ template <uint8_t N> class GM6020 : public DjiMotorBase<N>
      * @param Init_id 初始ID
      * @param recv_idxs_ 电机ID列表
      */
-    GM6020(uint16_t Init_id, const uint8_t (&recv_idxs)[N], uint32_t send_idxs,
-           HAL::CAN::CanDeviceId can_device_id=HAL::CAN::CanDeviceId::HAL_Can1)
+    GM6020(uint16_t Init_id, const uint8_t (&recv_idxs)[N], uint32_t send_idxs)
         : DjiMotorBase<N>(Init_id, recv_idxs, send_idxs,
                           // 直接构造参数对象
-                          Parameters(1.0, 0.7 * 1.0, 16384, 3, 8192), can_device_id)
+                          Parameters(1.0, 0.7 * 1.0, 16384, 3, 8192))
     {
     }
 };

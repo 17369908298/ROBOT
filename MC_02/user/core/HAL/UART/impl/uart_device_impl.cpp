@@ -99,7 +99,7 @@ bool UartDevice::receive_dma_idle(Data &data)
         return false;
     }
 
-    HAL_StatusTypeDef status = (handle_->hdmarx ? HAL_UARTEx_ReceiveToIdle_DMA(handle_, data.buffer, data.size) : HAL_UARTEx_ReceiveToIdle_IT(handle_, data.buffer, data.size));
+    HAL_StatusTypeDef status = HAL_UARTEx_ReceiveToIdle_DMA(handle_, data.buffer, data.size);
     if (status == HAL_OK)
     {
         return true;
@@ -131,7 +131,7 @@ void UartDevice::clear_ore_error(Data &data)
     if (__HAL_UART_GET_FLAG(handle_, UART_FLAG_ORE) != RESET)
     {
         __HAL_UART_CLEAR_OREFLAG(handle_);
-        (handle_->hdmarx ? HAL_UARTEx_ReceiveToIdle_DMA(handle_, data.buffer, data.size) : HAL_UARTEx_ReceiveToIdle_IT(handle_, data.buffer, data.size));
+        HAL_UARTEx_ReceiveToIdle_DMA(handle_, data.buffer, data.size);
     }
 }
 

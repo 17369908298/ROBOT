@@ -16,12 +16,26 @@ UartBus &UartBus::instance()
     return instance;
 }
 
-UartBus::UartBus() : uart1_(&huart1),uart3_(&huart3),uart6_(&huart6),uart7_(&huart7),uart8_(&huart8) {
- register_device(UartDeviceId::HAL_Uart1,&uart1_);
- register_device(UartDeviceId::HAL_Uart3,&uart3_);
- register_device(UartDeviceId::HAL_Uart6,&uart6_);
- register_device(UartDeviceId::HAL_Uart7,&uart7_);
- register_device(UartDeviceId::HAL_Uart8,&uart8_);
+UartBus::UartBus()
+    // 初始化串口1（裁判系统）
+    : uart1_(&huart1),
+      // 初始化串口5（遥控器）
+      uart5_(&huart5),
+      // 初始化串口7（功率计）
+      uart7_(&huart7),
+      // 初始化串口10（VOFA 上位机）
+      uart10_(&huart10),
+      // RS485 两路，收发方向由 USART 硬件 DE 自动控制
+      uart2_(&huart2),
+      uart3_(&huart3)
+{
+    // 注册现有的设备
+    register_device(UartDeviceId::HAL_Uart1, &uart1_);
+    register_device(UartDeviceId::HAL_Uart5, &uart5_);
+    register_device(UartDeviceId::HAL_Uart7, &uart7_);
+    register_device(UartDeviceId::HAL_Uart10, &uart10_);
+    register_device(UartDeviceId::HAL_Uart2, &uart2_);
+    register_device(UartDeviceId::HAL_Uart3, &uart3_);
 }
 
 void UartBus::init()

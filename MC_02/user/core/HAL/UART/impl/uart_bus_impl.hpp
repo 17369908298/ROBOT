@@ -52,9 +52,11 @@ class UartBus : public IUartBus
 
     // 实际设备实例
     UartDevice uart1_;
-    UartDevice uart3_;
-    UartDevice uart6_;
+    UartDevice uart5_;
     UartDevice uart7_;
-    UartDevice uart8_;
+    UartDevice uart10_;
+    UartDevice uart2_;
+    UartDevice uart3_;
 };
-}
+
+} // namespace HAL::UART
