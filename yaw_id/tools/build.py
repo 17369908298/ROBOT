@@ -42,7 +42,7 @@ def main():
         else:
             command=[str(binpath/'armclang.exe'),'--target=arm-arm-none-eabi','-mcpu=cortex-m4',
                      '-mfpu=fpv4-sp-d16','-mfloat-abi=hard','-fshort-enums','-fshort-wchar',
-                     '-O1','-g','-ffunction-sections','-fdata-sections','-Wall','-Wextra',
+                     '-O1','-g','-fno-finite-math-only','-ffunction-sections','-fdata-sections','-Wall','-Wextra',
                      '-Wno-unused-parameter','-Wno-missing-field-initializers',
                      *['-I'+str(p) for p in includes],*['-D'+d for d in definitions]]
             if source.suffix.lower()=='.cpp':

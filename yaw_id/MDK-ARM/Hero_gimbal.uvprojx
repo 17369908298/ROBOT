@@ -338,10 +338,10 @@
             <v6WtE>0</v6WtE>
             <v6Rtti>0</v6Rtti>
             <VariousControls>
-              <MiscControls></MiscControls>
+              <MiscControls>-fno-finite-math-only</MiscControls>
               <Define>USE_HAL_DRIVER,STM32F427xx,YAW_ID_STANDALONE</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../USB_DEVICE/App;../USB_DEVICE/Target;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/ST/STM32_USB_Device_Library/Core/Inc;../Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;..;../user/core;.;../app</IncludePath>
+              <IncludePath>../Core/Inc;../USB_DEVICE/App;../USB_DEVICE/Target;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/ST/STM32_USB_Device_Library/Core/Inc;../Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;..;../user/core;.;../app;../app/prbs_isid</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -754,6 +754,26 @@
               <FileName>yaw_id_config.hpp</FileName>
               <FileType>5</FileType>
               <FilePath>..\app\yaw_id_config.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>prbs_excitation.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\prbs_isid\prbs_excitation.c</FilePath>
+            </File>
+            <File>
+              <FileName>nonparametric_id.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\prbs_isid\nonparametric_id.c</FilePath>
+            </File>
+            <File>
+              <FileName>parametric_isid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\prbs_isid\parametric_isid.c</FilePath>
+            </File>
+            <File>
+              <FileName>prbs_isid.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\prbs_isid\prbs_isid.c</FilePath>
             </File>
             <File>
               <FileName>omni_reference_config.hpp</FileName>

@@ -9,6 +9,7 @@
 *.s
 !CHASSIS/MDK-ARM/startup_stm32f407xx.s
 !GIMBAL/MDK-ARM/startup_stm32f427xx.s
+!yaw_id/MDK-ARM/startup_stm32f427xx.s
 *.htm
 *.lnp
 *.crf
@@ -20,6 +21,7 @@
 *.lin
 *.orc
 *.sct
+!yaw_id/app/yaw_id.sct
 *.sfd
 *.bkp
 
