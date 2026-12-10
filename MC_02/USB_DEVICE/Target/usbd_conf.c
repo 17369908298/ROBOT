@@ -84,6 +84,28 @@ void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
   /** Enable USB Voltage detector
   */
     HAL_PWREx_EnableUSBVoltageDetector();
+    {
+      uint32_t wait_start = HAL_GetTick();
+      while (!__HAL_PWR_GET_FLAG(PWR_FLAG_USB33RDY) &&
+             (HAL_GetTick() - wait_start) < 20U)
+      {
+      }
+    }
+
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    {
+      GPIO_InitTypeDef GPIO_InitStruct = {0};
+      /* PA11 -> USB_OTG_HS_DM, PA12 -> USB_OTG_HS_DP (embedded FS PHY) */
+      GPIO_InitStruct.Pin = GPIO_PIN_11 | GPIO_PIN_12;
+      GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
+      GPIO_InitStruct.Pull = GPIO_NOPULL;
+      GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+      GPIO_InitStruct.Alternate = GPIO_AF10_OTG1_HS;
+      HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+    }
+
+    /* Disable ULPI clock so embedded FS PHY core reset does not stall on STM32H723 */
+    __HAL_RCC_USB1_OTG_HS_ULPI_CLK_DISABLE();
 
     /* Peripheral clock enable */
     __HAL_RCC_USB_OTG_HS_CLK_ENABLE();

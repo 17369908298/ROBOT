@@ -25,7 +25,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "can_send_task.hpp"
+#include "control_task.hpp"
+#include "remote_task.hpp"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -96,6 +98,9 @@ void MX_FREERTOS_Init(void) {
   defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
+  configASSERT(xTaskCreate(control_task, "ControlTask", 1024, NULL, osPriorityAboveNormal + 2, NULL) == pdPASS);
+  configASSERT(xTaskCreate(can_send_task, "CAN_Send_Task", 2048, NULL, osPriorityAboveNormal + 1, NULL) == pdPASS);
+  configASSERT(xTaskCreate(remote_task, "Remote_Task", 1024, NULL, osPriorityAboveNormal, NULL) == pdPASS);
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
 

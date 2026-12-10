@@ -211,7 +211,7 @@
             <Ra1Chk>0</Ra1Chk>
             <Ra2Chk>0</Ra2Chk>
             <Ra3Chk>0</Ra3Chk>
-            <Im1Chk>1</Im1Chk>
+            <Im1Chk>0</Im1Chk>
             <Im2Chk>1</Im2Chk>
             <OnChipMemories>
               <Ocm1>
@@ -330,17 +330,17 @@
             <uGnu>1</uGnu>
             <useXO>0</useXO>
             <v6Lang>3</v6Lang>
-            <v6LangP>3</v6LangP>
+            <v6LangP>8</v6LangP>
             <vShortEn>1</vShortEn>
             <vShortWch>1</vShortWch>
             <v6Lto>0</v6Lto>
             <v6WtE>0</v6WtE>
             <v6Rtti>0</v6Rtti>
             <VariousControls>
-              <MiscControls></MiscControls>
-              <Define>USE_PWR_LDO_SUPPLY,USE_HAL_DRIVER,STM32H723xx</Define>
+              <MiscControls>-fno-finite-math-only</MiscControls>
+              <Define>USE_PWR_LDO_SUPPLY,USE_HAL_DRIVER,STM32H723xx,SENTRY_GIMBAL</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../USB_DEVICE/App;../USB_DEVICE/Target;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/ST/STM32_USB_Device_Library/Core/Inc;../Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../user;..;../user/core</IncludePath>
+              <IncludePath>../Core/Inc;../USB_DEVICE/App;../USB_DEVICE/Target;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F;../Middlewares/ST/STM32_USB_Device_Library/Core/Inc;../Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include;../user;..;../user/core;../RtosTask;../communication;../feeder_fsm;../../shared</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -358,7 +358,7 @@
               <MiscControls></MiscControls>
               <Define></Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../USB_DEVICE/App;../USB_DEVICE/Target;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;../Middlewares/ST/STM32_USB_Device_Library/Core/Inc;../Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include</IncludePath>
+              <IncludePath>../Core/Inc;../USB_DEVICE/App;../USB_DEVICE/Target;../Drivers/STM32H7xx_HAL_Driver/Inc;../Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F;../Middlewares/ST/STM32_USB_Device_Library/Core/Inc;../Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc;../Drivers/CMSIS/Device/ST/STM32H7xx/Include;../Drivers/CMSIS/Include</IncludePath>
             </VariousControls>
           </Aads>
           <LDads>
@@ -677,7 +677,7 @@
             <File>
               <FileName>port.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\Middlewares\Third_Party\FreeRTOS\Source\portable\RVDS\ARM_CM4F\port.c</FilePath>
+              <FilePath>..\Middlewares\Third_Party\FreeRTOS\Source\portable\GCC\ARM_CM4F\port.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -783,6 +783,12 @@
               <FileName>fire_control.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/Alg/fire_control/fire_control.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>fire_control.hpp</FileName>
@@ -793,6 +799,12 @@
               <FileName>friction_shot_detector.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/Alg/fire_control/friction_shot_detector.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>friction_shot_detector.hpp</FileName>
@@ -803,6 +815,12 @@
               <FileName>single_shot_heat_limiter.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/Alg/fire_control/single_shot_heat_limiter.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>single_shot_heat_limiter.hpp</FileName>
@@ -974,16 +992,6 @@
         <Group>
           <GroupName>User/core/Alg/YAW_Auto_Controller-main</GroupName>
           <Files>
-            <File>
-              <FileName>yaw_auto_lqr_eso_controller.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../user/core/Alg/YAW_Auto_Controller-main/yaw_auto_lqr_eso_controller.c</FilePath>
-            </File>
-            <File>
-              <FileName>yaw_auto_lqr_eso_controller.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>../user/core/Alg/YAW_Auto_Controller-main/yaw_auto_lqr_eso_controller.h</FilePath>
-            </File>
           </Files>
         </Group>
         <Group>
@@ -993,6 +1001,12 @@
               <FileName>control.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/APP/control.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>PowerLimit.cpp</FileName>
@@ -1008,6 +1022,12 @@
               <FileName>PowerLimitTask.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/APP/PowerLimitTask.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>PowerLimitTask.hpp</FileName>
@@ -1023,6 +1043,12 @@
               <FileName>Heat_Control.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/APP/Heat_Detector/Heat_Control.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>Heat_Control.hpp</FileName>
@@ -1038,6 +1064,12 @@
               <FileName>RM_RefereeSystem.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/APP/Referee/RM_RefereeSystem.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>RM_RefereeSystem.h</FileName>
@@ -1063,6 +1095,12 @@
               <FileName>bsp_bmi088_accel.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/BMI088/Accel/bsp_bmi088_accel.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>bsp_bmi088_accel.h</FileName>
@@ -1073,6 +1111,12 @@
               <FileName>bsp_bmi088_accel_register.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/BMI088/Accel/bsp_bmi088_accel_register.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>bsp_bmi088_accel_register.h</FileName>
@@ -1088,6 +1132,12 @@
               <FileName>bsp_bmi088.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/BMI088/bsp_bmi088.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>bsp_bmi088.h</FileName>
@@ -1103,6 +1153,12 @@
               <FileName>bsp_bmi088_gyro.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/BMI088/Gyro/bsp_bmi088_gyro.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>bsp_bmi088_gyro.h</FileName>
@@ -1113,6 +1169,12 @@
               <FileName>bsp_bmi088_gyro_register.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/BMI088/Gyro/bsp_bmi088_gyro_register.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>bsp_bmi088_gyro_register.h</FileName>
@@ -1148,6 +1210,12 @@
               <FileName>FiniteStateMachine_gimbal.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/BSP/Common/FiniteStateMachine/FiniteStateMachine_gimbal.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>FiniteStateMachine_gimbal.hpp</FileName>
@@ -1158,6 +1226,12 @@
               <FileName>FiniteStateMachine_launch.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/BSP/Common/FiniteStateMachine/FiniteStateMachine_launch.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>FiniteStateMachine_launch.hpp</FileName>
@@ -1268,6 +1342,12 @@
               <FileName>RMRefereeSystem.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/BSP/RMRefereeSystem/RMRefereeSystem.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>RMRefereeSystem.hpp</FileName>
@@ -1353,6 +1433,12 @@
               <FileName>can_bus_impl.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/HAL/CAN/impl/can_bus_impl.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>can_bus_impl.hpp</FileName>
@@ -1363,6 +1449,12 @@
               <FileName>can_device_impl.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/HAL/CAN/impl/can_device_impl.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>can_device_impl.hpp</FileName>
@@ -1378,6 +1470,12 @@
               <FileName>can_bus.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/HAL/CAN/interface/can_bus.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>can_bus.hpp</FileName>
@@ -1388,6 +1486,12 @@
               <FileName>can_device.cpp</FileName>
               <FileType>8</FileType>
               <FilePath>../user/core/HAL/CAN/interface/can_device.cpp</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <IncludeInBuild>0</IncludeInBuild>
+                </CommonProperty>
+              </FileOption>
             </File>
             <File>
               <FileName>can_device.hpp</FileName>
@@ -1563,6 +1667,151 @@
               <FileName>uart_hal.hpp</FileName>
               <FileType>5</FileType>
               <FilePath>../user/core/HAL/UART/uart_hal.hpp</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Application/RtosTask</GroupName>
+          <Files>
+            <File>
+              <FileName>can_send_task.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../RtosTask/can_send_task.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>can_send_task.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/can_send_task.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>control_task.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../RtosTask/control_task.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>control_task.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/control_task.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>gimbal_config.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/gimbal_config.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>gimbal_control.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../RtosTask/gimbal_control.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>gimbal_control.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/gimbal_control.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>gimbal_loops.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../RtosTask/gimbal_loops.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>gimbal_reference.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../RtosTask/gimbal_reference.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>gimbal_tuning.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/gimbal_tuning.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>remote_task.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../RtosTask/remote_task.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>remote_task.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/remote_task.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>robot_config.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/robot_config.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>shooter_config.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/shooter_config.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>shooter_control.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../RtosTask/shooter_control.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>shooter_control.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/shooter_control.hpp</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Application/communication</GroupName>
+          <Files>
+            <File>
+              <FileName>boards_communication.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../../shared/boards_communication.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>boards_communication.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../communication/boards_communication.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>control_status.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../communication/control_status.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>host_communication.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../communication/host_communication.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>host_communication.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../communication/host_communication.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>robot_data.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../communication/robot_data.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>robot_state.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../communication/robot_state.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>wire_protocol.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../communication/wire_protocol.hpp</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Application/feeder_fsm</GroupName>
+          <Files>
+            <File>
+              <FileName>motor_recovery_fsm.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../feeder_fsm/motor_recovery_fsm.hpp</FilePath>
+            </File>
+            <File>
+              <FileName>transform_fsm.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../feeder_fsm/transform_fsm.hpp</FilePath>
             </File>
           </Files>
         </Group>

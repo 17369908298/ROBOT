@@ -27,7 +27,9 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN Includes */
-
+#ifndef MC02_ENABLE_USB_HOST_COMM
+#define MC02_ENABLE_USB_HOST_COMM 1
+#endif
 /* USER CODE END Includes */
 
 /* USER CODE BEGIN PV */
@@ -64,7 +66,9 @@ USBD_HandleTypeDef hUsbDeviceHS;
 void MX_USB_DEVICE_Init(void)
 {
   /* USER CODE BEGIN USB_DEVICE_Init_PreTreatment */
-
+#if !MC02_ENABLE_USB_HOST_COMM
+  return;
+#endif
   /* USER CODE END USB_DEVICE_Init_PreTreatment */
 
   /* Init Device Library, add supported class and start the library. */
@@ -86,7 +90,6 @@ void MX_USB_DEVICE_Init(void)
   }
 
   /* USER CODE BEGIN USB_DEVICE_Init_PostTreatment */
-  HAL_PWREx_EnableUSBVoltageDetector();
 
   /* USER CODE END USB_DEVICE_Init_PostTreatment */
 }

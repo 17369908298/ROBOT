@@ -107,8 +107,10 @@ enum Model
          */
         DMMotorBase(uint16_t Init_id, const uint8_t (&recv_ids)[N], const uint32_t (&send_ids)[N],
                     Parameters params,
-                    HAL::FDCAN::FdcanDeviceId fdcan_device_id = HAL::FDCAN::FdcanDeviceId::HAL_Fdcan2)
-            : init_address(Init_id), params_(params), fdcan_device_id_(fdcan_device_id)
+                    HAL::FDCAN::FdcanDeviceId fdcan_device_id = HAL::FDCAN::FdcanDeviceId::HAL_Fdcan2,
+                    bool unsigned_output_encoder = false)
+            : init_address(Init_id), unsigned_output_encoder_(unsigned_output_encoder),
+              params_(params), fdcan_device_id_(fdcan_device_id)
         {
             for (uint8_t i = 0; i < N; ++i)
             {
@@ -135,7 +137,9 @@ enum Model
             const auto &params = params_;
 
             // 修正：先计算 angle_Rad，再计算 angle_Deg
-            this->unit_data_[i].angle_Rad = uint_to_float(feedback_[i].angle, params.P_MIN, params.P_MAX, 16);
+            this->unit_data_[i].angle_Rad = unsigned_output_encoder_
+                ? feedback_[i].angle * (2.0f * 3.14159265358979323846f / 65536.0f)
+                : uint_to_float(feedback_[i].angle, params.P_MIN, params.P_MAX, 16);
             this->unit_data_[i].angle_Deg = this->unit_data_[i].angle_Rad * params.rad_to_deg;
 
             this->unit_data_[i].velocity_Rad = uint_to_float(feedback_[i].velocity, params.V_MIN, params.V_MAX, 12);
@@ -143,6 +147,11 @@ enum Model
             this->unit_data_[i].torque_Nm = uint_to_float(feedback_[i].torque, params.T_MIN, params.T_MAX, 12);
             this->unit_data_[i].temperature_C = feedback_[i].T_Mos;
 
+            if (!this->feedback_received_[i])
+            {
+                this->unit_data_[i].last_angle = this->unit_data_[i].angle_Deg;
+                this->unit_data_[i].add_angle = this->unit_data_[i].angle_Deg;
+            }
             double lastData = this->unit_data_[i].last_angle;
             double Data = this->unit_data_[i].angle_Deg;
 
@@ -164,7 +173,8 @@ enum Model
         {
             for (uint8_t i = 0; i < N; ++i)
             {
-                if (frame.id == init_address + recv_idxs_[i])
+                if (frame.dlc == 8U && !frame.is_extended_id && !frame.is_remote_frame &&
+                    frame.id == init_address + recv_idxs_[i])
                 {
                     const uint8_t* pData = frame.data;
                         
@@ -185,9 +195,16 @@ enum Model
         /**
          * @brief DM电机的MIT控制方法
          */
+        uint8_t getError(uint8_t id) const { return id > 0 && id <= N ? feedback_[id - 1].err : 15U; }
         void ctrl_Mit(uint8_t id, float _pos, float _vel, 
                 float _KP, float _KD, float _torq)
         {
+            if (id < 1 || id > N) return;
+            if (!std::isfinite(_pos) || !std::isfinite(_vel) || !std::isfinite(_KP) ||
+                !std::isfinite(_KD) || !std::isfinite(_torq))
+            {
+                _pos = _vel = _KP = _KD = _torq = 0.0f;
+            }
             uint16_t pos_tmp, vel_tmp, kp_tmp, kd_tmp, tor_tmp;
             pos_tmp = float_to_uint(_pos, params_.P_MIN, params_.P_MAX, 16);
             vel_tmp = float_to_uint(_vel, params_.V_MIN, params_.V_MAX, 12);
@@ -358,7 +375,8 @@ enum Model
         const int16_t init_address;
         uint8_t recv_idxs_[N];
         uint32_t send_idxs_[N];
-        DMMotorfeedback feedback_[N];
+        DMMotorfeedback feedback_[N]{};
+        bool unsigned_output_encoder_;
         Parameters params_;
         HAL::FDCAN::FdcanDeviceId fdcan_device_id_;
     };
@@ -405,6 +423,36 @@ enum Model
                             Parameters(-3.14f, 3.14f, -10.0f, 10.0f,
                                        -27.0f, 27.0f, 0.0f, 500.0f, 0.0f, 5.0f),
                             fdcan_device_id)
+        {
+        }
+    };
+
+    // Omni 2EC firmware: POS feedback is an unsigned single-turn output encoder.
+    // MIT command limits match the SENTRY gimbal driver without altering legacy J4310.
+    template <uint8_t N>
+    class J4310_2EC : public DMMotorBase<N>
+    {
+    public:
+        J4310_2EC(uint16_t base, const uint8_t (&rx)[N], const uint32_t (&tx)[N],
+                  HAL::FDCAN::FdcanDeviceId bus)
+            : DMMotorBase<N>(base, rx, tx,
+                             Parameters(-3.14159265358979323846f, 3.14159265358979323846f,
+                                        -30.0f, 30.0f, -12.5f, 12.5f, 0.0f, 500.0f, 0.0f, 5.0f),
+                             bus, true)
+        {
+        }
+    };
+
+    template <uint8_t N>
+    class J6006_2EC : public DMMotorBase<N>
+    {
+    public:
+        J6006_2EC(uint16_t base, const uint8_t (&rx)[N], const uint32_t (&tx)[N],
+                  HAL::FDCAN::FdcanDeviceId bus)
+            : DMMotorBase<N>(base, rx, tx,
+                             Parameters(-3.14159265358979323846f, 3.14159265358979323846f,
+                                        -30.0f, 30.0f, -12.0f, 12.0f, 0.0f, 500.0f, 0.0f, 5.0f),
+                             bus, true)
         {
         }
     };
