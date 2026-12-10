@@ -9,6 +9,7 @@
 *.s
 !CHASSIS/MDK-ARM/startup_stm32f407xx.s
 !GIMBAL/MDK-ARM/startup_stm32f427xx.s
+!MC_02/MDK-ARM/startup_stm32h723xx.s
 *.htm
 *.lnp
 *.crf
