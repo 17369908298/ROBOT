@@ -46,7 +46,7 @@ template <class Motor> Sentry::MotorFeedback ReadMotor(Motor &motor, uint8_t id,
 } // namespace
 
 BSP::Motor::DM::J6006_2EC<1> base_motor(0, {3}, {2}, Bus::HAL_Fdcan1);
-BSP::Motor::DM::J4310_2EC<1> pitch_motor(0, {5}, {4}, Bus::HAL_Fdcan1);
+BSP::Motor::DM::J4310_2EC<1> pitch_motor(0, {8}, {1}, Bus::HAL_Fdcan1);
 BSP::Motor::DM::J4310_2EC<1> roll_motor(0, {7}, {6}, Bus::HAL_Fdcan1);
 BSP::Motor::Dji::GM6020<1> yaw_motor(0x204, {2}, 0x1fe, Bus::HAL_Fdcan2);
 BSP::Motor::LK::LK4005<1> dial_motor(0x140, {1}, {1}, Bus::HAL_Fdcan2);
