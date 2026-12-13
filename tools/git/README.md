@@ -2,6 +2,8 @@
 
 适用于 Windows PowerShell 5.1 和 PowerShell 7，使用 Git for Windows。以下命令从仓库根运行。也可以通过脚本完整路径调用，并用 `-Repository` 指定主工作区、关联 Worktree 或其子目录。路径可包含空格和中文。在限制执行脚本的系统上，按本机规则从已信任的文件运行。
 
+日常小改、局部修复、文档和注释更新默认在当前工作区就地完成，不新建或切换分支、Worktree，无需先 Fetch 或同步。工作区检查和备份适用于两种工作方式，分支选择见 [Git 工作流](../../docs/GIT_WORKFLOW.md#开始工作)。
+
 ## 工作区检查
 
 ```powershell
@@ -26,9 +28,11 @@
 
 ## 创建任务 Worktree
 
+仅在重大代码重构或实质性方案变更时使用。脚本从执行时核实的远程 `main` 完整 SHA 创建短期 `codex/<type>-<name>` 分支和独立 Worktree。方案文字润色按日常修改处理，改变整体设计则适用此流程。
+
 ```powershell
-.\tools\git\new_task_worktree.ps1 -Type refactor -Name state-manager
-.\tools\git\new_task_worktree.ps1 -Type docs -Name keil-guide -WorktreeRoot 'D:\RMCODE\SENTRY 任务'
+.\tools\git\new_task_worktree.ps1 -Type refactor -Name module-boundaries
+.\tools\git\new_task_worktree.ps1 -Type docs -Name architecture-redesign -WorktreeRoot 'D:\RMCODE\SENTRY 任务'
 ```
 
 支持 `feat`、`fix`、`refactor`、`tune`、`calib`、`test`、`chore`、`docs`，任务名为小写字母或数字组成的连字符分隔名。默认 Worktree 根为主工作树旁的 `<repo>-worktrees`。Codex 管理的任务可按环境约定指定外部目录。目标路径、分支及任务记录必须尚不存在。
