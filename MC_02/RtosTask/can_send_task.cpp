@@ -15,8 +15,8 @@ namespace
 // 控制计算每 1 ms 更新；各总线按三时隙轮询发送，保持与 F427 云台一致的 3 ms 标称帧周期。
 // MC_02 物理总线分配：
 //   FDCAN1: base (J6006_2EC), pitch (J4310_2EC), roll (J4310_2EC)
-//   FDCAN2: yaw (GM6020), dial (LK4005)
-//   FDCAN3: friction (3x GM2006)
+//   FDCAN2: yaw (GM6020), friction (3x GM2006), dial (LK4005)
+//   FDCAN3: 预留暂未挂载电机
 constexpr std::uint8_t kCanSendSlotCount = 3U;
 using Bus = HAL::FDCAN::FdcanDeviceId;
 volatile bool fdcan_callbacks_ready = false;
@@ -46,11 +46,11 @@ template <class Motor> Sentry::MotorFeedback ReadMotor(Motor &motor, uint8_t id,
 } // namespace
 
 BSP::Motor::DM::J6006_2EC<1> base_motor(0, {3}, {2}, Bus::HAL_Fdcan1);
-BSP::Motor::DM::J4310_2EC<1> pitch_motor(0, {8}, {1}, Bus::HAL_Fdcan1);
+BSP::Motor::DM::J4310_2EC<1> pitch_motor(0, {5}, {4}, Bus::HAL_Fdcan1);
 BSP::Motor::DM::J4310_2EC<1> roll_motor(0, {7}, {6}, Bus::HAL_Fdcan1);
 BSP::Motor::Dji::GM6020<1> yaw_motor(0x204, {2}, 0x1fe, Bus::HAL_Fdcan2);
+BSP::Motor::Dji::GM2006<3> friction_motor(0x200, {2, 1, 3}, 0x200, Bus::HAL_Fdcan2, 1.0);
 BSP::Motor::LK::LK4005<1> dial_motor(0x140, {1}, {1}, Bus::HAL_Fdcan2);
-BSP::Motor::Dji::GM2006<3> friction_motor(0x200, {2, 1, 3}, 0x200, Bus::HAL_Fdcan3, 1.0);
 
 namespace
 {
@@ -78,6 +78,7 @@ void Fdcan2Receive(const HAL::FDCAN::Frame &frame)
     if (frame.dlc != 8 || frame.is_remote_frame || frame.is_extended_id)
         return;
     yaw_motor.Parse(frame);
+    friction_motor.Parse(frame);
     dial_motor.Parse(frame);
     if (frame.id == 0x206)
     {
@@ -85,6 +86,12 @@ void Fdcan2Receive(const HAL::FDCAN::Frame &frame)
         fb.out_torque_Nm = fb.motor_current_A * 0.741f;
         sentry_data.yaw_fb.publish(fb);
     }
+    if (frame.id == 0x202)
+        sentry_data.fric_left_fb.publish(ReadMotor(friction_motor, 1, 1));
+    if (frame.id == 0x201)
+        sentry_data.fric_right_fb.publish(ReadMotor(friction_motor, 2, 1));
+    if (frame.id == 0x203)
+        sentry_data.fric_third_fb.publish(ReadMotor(friction_motor, 3, 1));
     if (frame.id == 0x141)
     {
         auto fb = ReadMotor(dial_motor, 1, 10);
@@ -94,26 +101,12 @@ void Fdcan2Receive(const HAL::FDCAN::Frame &frame)
     }
 }
 
-void Fdcan3Receive(const HAL::FDCAN::Frame &frame)
-{
-    if (frame.dlc != 8 || frame.is_remote_frame || frame.is_extended_id)
-        return;
-    friction_motor.Parse(frame);
-    if (frame.id == 0x202)
-        sentry_data.fric_left_fb.publish(ReadMotor(friction_motor, 1, 1));
-    if (frame.id == 0x201)
-        sentry_data.fric_right_fb.publish(ReadMotor(friction_motor, 2, 1));
-    if (frame.id == 0x203)
-        sentry_data.fric_third_fb.publish(ReadMotor(friction_motor, 3, 1));
-}
-
 void MotorInit()
 {
     dial_motor.setAllowAccumulate(1, true);
     auto &bus = HAL::FDCAN::get_fdcan_bus_instance();
     bus.get_fdcan1().register_rx_callback(Fdcan1Receive);
     bus.get_fdcan2().register_rx_callback(Fdcan2Receive);
-    bus.get_fdcan3().register_rx_callback(Fdcan3Receive);
     __DMB();
     fdcan_callbacks_ready = true;
 }
@@ -146,28 +139,24 @@ void Fdcan2Send(std::uint8_t slot)
         yaw_motor.sendCAN();
         break;
     }
+    case 1U:
+    {
+        const auto left = sentry_data.fric_left_cmd.read(),
+                   right = sentry_data.fric_right_cmd.read(),
+                   third = sentry_data.fric_third_cmd.read();
+        friction_motor.setCAN(left.enable ? left.current : 0, 2);
+        friction_motor.setCAN(right.enable ? right.current : 0, 1);
+        friction_motor.setCAN(third.enable ? third.current : 0, 3);
+        friction_motor.sendCAN();
+        break;
+    }
     case 2U:
     {
         const auto dial = sentry_data.dial_cmd.read();
         dial_motor.ctrl_Torque(1, 1, dial.enable ? dial.current : 0);
         break;
     }
-    default:
-        break;
     }
-}
-
-void Fdcan3Send(std::uint8_t slot)
-{
-    if (slot != 1U)
-        return;
-    const auto left = sentry_data.fric_left_cmd.read(),
-               right = sentry_data.fric_right_cmd.read(),
-               third = sentry_data.fric_third_cmd.read();
-    friction_motor.setCAN(left.enable ? left.current : 0, 2);
-    friction_motor.setCAN(right.enable ? right.current : 0, 1);
-    friction_motor.setCAN(third.enable ? third.current : 0, 3);
-    friction_motor.sendCAN();
 }
 } // namespace
 
@@ -183,7 +172,6 @@ extern "C" void can_send_task(void *)
     {
         Fdcan1Send(send_slot);
         Fdcan2Send(send_slot);
-        Fdcan3Send(send_slot);
         if (++send_slot >= kCanSendSlotCount)
             send_slot = 0U;
 

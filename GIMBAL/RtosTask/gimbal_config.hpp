@@ -95,17 +95,17 @@ struct GimbalConfig
         // yaw 自动控制模型、前馈、扰动观测和转矩平滑参数。
         struct Auto
         {
-            float j_kg_m2{0.012706f};
-            float b_nms_rad{0.00749f};
+            float j_kg_m2{0.014f};
+            float b_nms_rad{0.025f};
             float k_theta{13.50298f};
             float k_omega{0.85f};
             float k_i{2.5f};
             float theta_integral_limit_rad_s{5.0f};
-            float ff_gain{0.8f};
-            float tau_coulomb_nm{0.02226f};
-            float coulomb_smooth_rad_s{0.201333942f};
+            float ff_gain{1.0f};
+            float tau_coulomb_nm{0.104f};
+            float coulomb_smooth_rad_s{0.20f};
             float eso_bandwidth_rad_s{60.0f};
-            float eso_comp_gain{0.3f};
+            float eso_comp_gain{0.4f};
             float eso_comp_limit_nm{1.0f};
             float eso_omega_gate_rad_s{10.0f};
             float eso_alpha_gate_rad_s2{50.0f};
@@ -261,13 +261,13 @@ struct GimbalConfig
             {
                 float bandwidth_rad_s{3.0f}; // q 居中权重为 0 时，二阶运动趋势模型的带宽（rad/s）。
                 float damping{1.5f}; // 二阶运动趋势模型的阻尼比（无量纲）。
-                float accel_limit_radps2{10.0f}; // 积分得到趋势角速度前，趋势角加速度的绝对值上限（rad/s²）。
+                float accel_limit_radps2{15.0f}; // 积分得到趋势角速度前，趋势角加速度的绝对值上限（rad/s²）。
             } trend{};
 
             // 快速底盘运动趋势估计器带宽。
             struct FastTrend
             {
-                float bandwidth_rad_s{3.0f}; // q 居中权重为 1 时，二阶运动趋势模型的带宽（rad/s）。
+                float bandwidth_rad_s{4.0f}; // q 居中权重为 1 时，二阶运动趋势模型的带宽（rad/s）。
             } fast_trend{};
         } base{};
 
@@ -275,7 +275,7 @@ struct GimbalConfig
         struct Q
         {
             float centering_kp_radps_per_rad{4.0f}; // 将加权 q 预测偏差换算为大 yaw 居中角速度的比例增益。
-            float soft_start_rad{0.32f}; // q 预测偏差绝对值超过此值时，居中权重开始从 0 增加（rad）。
+            float soft_start_rad{0.30f}; // q 预测偏差绝对值超过此值时，居中权重开始从 0 增加（rad）。
             float soft_full_rad{0.42f}; // q 预测偏差绝对值达到此值时，居中权重达到 1（rad）。
             float center_rad{0.0f}; // 小 yaw 相对大 yaw 基座的目标居中角（rad）。
             float predict_time_sec{0.030f}; // 按视觉参考角速度和角加速度外推 q 的时长（s）。
@@ -285,8 +285,8 @@ struct GimbalConfig
         struct Acquire
         {
             float q_tol_rad{0.08f}; // ACQUIRE 判定允许的 q 预测角与居中角的绝对差值（rad）。
-            float base_speed_tol_radps{0.25f}; // ACQUIRE 判定允许的滤波后大 yaw 角速度绝对值上限（rad/s）。
-            float yaw_speed_tol_radps{0.30f}; // ACQUIRE 判定允许的小 yaw 角速度绝对值上限（rad/s）。
+            float base_speed_tol_radps{0.35f}; // ACQUIRE 判定允许的滤波后大 yaw 角速度绝对值上限（rad/s）。
+            float yaw_speed_tol_radps{0.50f}; // ACQUIRE 判定允许的小 yaw 角速度绝对值上限（rad/s）。
             std::uint32_t acquire_hold_ms{80U}; // 角度和两轴速度条件同时连续满足此时长后，切到 TRACK（ms）。
         } acquire{};
 
@@ -294,8 +294,8 @@ struct GimbalConfig
         struct FireGate
         {
             bool enabled{true}; // true 启用本地位置门控，false 跳过本地位置稳定判定。
-            float yaw_enter_rad{0.025f};
-            float yaw_exit_rad{0.05f};
+            float yaw_enter_rad{0.02f};
+            float yaw_exit_rad{0.03f};
             float pitch_enter_rad{0.02f};
             float pitch_exit_rad{0.05f};
             std::uint32_t stable_hold_ms{10U};
@@ -473,14 +473,14 @@ struct GimbalConfig
             // 角度环输入 rad，输出 rad/s。
             struct AnglePid
             {
-                float kp{30.0f};
-                float ki{0.0f};
+                float kp{20.0f};
+                float ki{1.0f};
                 float kd{0.0f};
                 float output_max{30.0f};
                 float output_min{-30.0f};
                 float integral_max{5.0f};
-                float integral_separation_rad{0.07f};
-                float integral_reset_rad{0.15f};
+                float integral_separation_rad{0.05f};
+                float integral_reset_rad{0.05f};
             } angle_pid{};
 
             // 默认沿用原 PID。enable 是下次正常变形入口的启用请求。
@@ -488,7 +488,7 @@ struct GimbalConfig
             {
                 bool enable{true};
                 float gain_ratio{3.5f};
-                float pole_hz{10.0f};
+                float pole_hz{8.0f};
                 float lag_limit_radps{2.0f};
             } lag{};
 

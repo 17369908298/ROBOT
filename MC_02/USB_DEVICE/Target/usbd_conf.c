@@ -35,7 +35,9 @@
 
 /* USER CODE BEGIN PV */
 /* Private variables ---------------------------------------------------------*/
-
+volatile uint32_t mc02_usb_pwr_cr3 = 0U;
+volatile uint32_t mc02_usb_pcd_init_status = 0U;
+volatile uint8_t mc02_usb33_ready = 0U;
 /* USER CODE END PV */
 
 PCD_HandleTypeDef hpcd_USB_OTG_HS;
@@ -81,8 +83,9 @@ void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
       Error_Handler();
     }
 
-  /** Enable USB Voltage detector
+  /** Enable USB internal regulator & voltage detector
   */
+    (void)HAL_PWREx_EnableUSBReg();
     HAL_PWREx_EnableUSBVoltageDetector();
     {
       uint32_t wait_start = HAL_GetTick();
@@ -90,6 +93,8 @@ void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
              (HAL_GetTick() - wait_start) < 20U)
       {
       }
+      mc02_usb_pwr_cr3 = PWR->CR3;
+      mc02_usb33_ready = __HAL_PWR_GET_FLAG(PWR_FLAG_USB33RDY) ? 1U : 0U;
     }
 
     __HAL_RCC_GPIOA_CLK_ENABLE();
@@ -357,9 +362,13 @@ USBD_StatusTypeDef USBD_LL_Init(USBD_HandleTypeDef *pdev)
   hpcd_USB_OTG_HS.Init.vbus_sensing_enable = DISABLE;
   hpcd_USB_OTG_HS.Init.use_dedicated_ep1 = DISABLE;
   hpcd_USB_OTG_HS.Init.use_external_vbus = DISABLE;
-  if (HAL_PCD_Init(&hpcd_USB_OTG_HS) != HAL_OK)
   {
-    Error_Handler( );
+    HAL_StatusTypeDef pcd_ret = HAL_PCD_Init(&hpcd_USB_OTG_HS);
+    mc02_usb_pcd_init_status = (uint32_t)pcd_ret;
+    if (pcd_ret != HAL_OK)
+    {
+      return USBD_FAIL;
+    }
   }
 
 #if (USE_HAL_PCD_REGISTER_CALLBACKS == 1U)

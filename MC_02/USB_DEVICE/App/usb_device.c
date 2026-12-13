@@ -34,7 +34,7 @@
 
 /* USER CODE BEGIN PV */
 /* Private variables ---------------------------------------------------------*/
-
+volatile uint8_t mc02_usb_init_stage = 0U;
 /* USER CODE END PV */
 
 /* USER CODE BEGIN PFP */
@@ -74,20 +74,25 @@ void MX_USB_DEVICE_Init(void)
   /* Init Device Library, add supported class and start the library. */
   if (USBD_Init(&hUsbDeviceHS, &HS_Desc, DEVICE_HS) != USBD_OK)
   {
-    Error_Handler();
+    mc02_usb_init_stage = 1U;
+    return;
   }
   if (USBD_RegisterClass(&hUsbDeviceHS, &USBD_CDC) != USBD_OK)
   {
-    Error_Handler();
+    mc02_usb_init_stage = 2U;
+    return;
   }
   if (USBD_CDC_RegisterInterface(&hUsbDeviceHS, &USBD_Interface_fops_HS) != USBD_OK)
   {
-    Error_Handler();
+    mc02_usb_init_stage = 3U;
+    return;
   }
   if (USBD_Start(&hUsbDeviceHS) != USBD_OK)
   {
-    Error_Handler();
+    mc02_usb_init_stage = 4U;
+    return;
   }
+  mc02_usb_init_stage = 5U;
 
   /* USER CODE BEGIN USB_DEVICE_Init_PostTreatment */
 
