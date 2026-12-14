@@ -28,6 +28,8 @@ class GimbalCtrl
 public:
     void Init();
     void Update();
+    static constexpr unsigned kDualYawFields = 47U;
+    unsigned GetDualYawVofaData(float *values);
     unsigned GetTrackingVofaData(float *values);
     unsigned GetVofaData(float *values, bool full);
 };

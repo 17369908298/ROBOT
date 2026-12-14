@@ -15,7 +15,7 @@ UART_HandleTypeDef huart8{HAL_UART_STATE_READY};
 namespace
 {
 enum class Event { None, GimbalInit, ShooterInit, RtosTick, HalTick, GimbalUpdate, ShooterUpdate,
-                   Dial, Friction, Gimbal, Full, Tracking, Dma, Delay };
+                   Dial, Friction, Gimbal, Full, Tracking, DualYaw, Dma, Delay };
 
 struct Step
 {
@@ -76,6 +76,7 @@ std::vector<uint8_t> ExpectedTaskFrame(Event provider, std::size_t count)
     case Event::Gimbal: return ExpectedFrame(count, 0x40);     // 3.0f
     case Event::Full: return ExpectedFrame(count, 0x80);       // 4.0f
     case Event::Tracking: return ExpectedFrame(count, 0xa0);   // 5.0f
+    case Event::DualYaw: return ExpectedFrame(count, 0xc0);    // 6.0f
     default: Require(false, "unexpected DMA provider"); return {};
     }
 }
@@ -174,6 +175,8 @@ unsigned GimbalCtrl::GetVofaData(float *values, bool full)
     return full ? Sample(Event::Full, values, 4.0f) : Sample(Event::Gimbal, values, 3.0f);
 }
 
+unsigned GimbalCtrl::GetDualYawVofaData(float *values) { return Sample(Event::DualYaw, values, 6.0f); }
+
 unsigned GimbalCtrl::GetTrackingVofaData(float *values) { return Sample(Event::Tracking, values, 5.0f); }
 
 HALStatus HAL_UART_Transmit_DMA(UART_HandleTypeDef *port, uint8_t *data, uint16_t size)
@@ -226,6 +229,8 @@ int main()
     RunTask("profile 2: gimbal, 10 ms", {{9, 2}, {10, 2, Event::Gimbal, true}});
     RunTask("profile 3: full, 20 ms", {{19, 3}, {20, 3, Event::Full, true}});
     RunTask("profile 4: tracking, 5 ms", {{4, 4}, {5, 4, Event::Tracking, true}});
+    RunTask("profile 5: dual yaw, 20 ms", {{19, 5}, {20, 5, Event::DualYaw, true, true,
+             HAL_UART_STATE_READY, HAL_OK, GimbalCtrl::kDualYawFields}});
     RunTask("other profile: gimbal, 20 ms", {{19, 99}, {20, 99, Event::Gimbal, true}});
     RunTask("disable and re-enable preserve last eligible tick",
             {{100, 2, Event::Gimbal, true}, {110, 2, Event::None, false, false}, {111, 2, Event::Gimbal, true}});

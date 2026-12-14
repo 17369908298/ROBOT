@@ -143,6 +143,8 @@ void check_base_pid_witness()
 {
     constexpr auto &base = cfg::gimbal.transform.base;
     constexpr auto &p = base.angle_pid;
+    const bool saved_lag_enabled = gimbal_tf_tuning.base.lag.enable;
+    gimbal_tf_tuning.base.lag.enable = false;
     BaseRig rig(4000);
     rig.normal();
     rig.step();
@@ -164,6 +166,7 @@ void check_base_pid_witness()
                cmd.pos_rad == 0.0f && cmd.kp == 0.0f && cmd.torque_nm == 0.0f, "BASE PID/MIT witness");
         std::cout << "BASE PID witness " << bits(cmd.vel_radps) << ' ' << bits(cmd.kd) << '\n';
     }
+    gimbal_tf_tuning.base.lag.enable = saved_lag_enabled;
 }
 
 void check_base_lag_algorithm()
@@ -295,13 +298,22 @@ void check_base_lag_lifecycle()
     rig.normal();
     expect_mit(rig.step(), 0.0f, defaults.mit_kd, "new ALIGN did not start at encoder feedback");
     rig.base_rad = target - bias;
-    expect_mit(rig.step(), defaults.angle_pid.kp * error, defaults.mit_kd, "invalid first config did not use PID");
-    watch.angle_pid.kp = defaults.angle_pid.kp;
+    const auto &defaults_pid = defaults.angle_pid;
+    ALG::Omni::TimePid fallback_pid({defaults_pid.kp, defaults_pid.ki, defaults_pid.kd,
+                                    defaults_pid.output_max, defaults_pid.output_min, defaults_pid.integral_max});
+    fallback_pid.set_integral_separation(defaults_pid.integral_separation_rad, defaults_pid.integral_reset_rad);
+    fallback_pid.update(target, target, dt);
+    expect_mit(rig.step(), fallback_pid.update(error, 0.0f, dt), defaults.mit_kd,
+               "invalid first config did not use PID");
+    watch.angle_pid.kp = defaults_pid.kp;
     watch.lag.pole_hz = 5.0f;
-    expect_mit(rig.step(), defaults.angle_pid.kp * error, defaults.mit_kd, "corrected request applied mid-ALIGN");
+    expect_mit(rig.step(), fallback_pid.update(error, 0.0f, dt), defaults.mit_kd,
+               "corrected request applied mid-ALIGN");
     rig.step(3, 1);
     recover(rig);
 
+    watch.angle_pid.kp = 6.0f;
+    watch.lag.gain_ratio = 2.0f;
     rig.base_rad = target;
     expect_mit(rig.step(), 0.0f, defaults.mit_kd, "new Lag transaction did not start at feedback");
     rig.base_rad = target - bias;
@@ -405,6 +417,45 @@ void check_base_lag_lifecycle()
     watch.lag.pole_hz = defaults.lag.pole_hz;
     std::cout << "PASS production BASE P+Lag selection, continuity, bounds, recovery and fault\n";
 }
+#if __has_include("../../shared/dual_yaw.hpp")
+void check_relative_output_and_capture()
+{
+    GimbalCtrl ctrl;
+    now = 33000U;
+    expect(ctrl.Init(), "dual yaw test init");
+    check_normal(ctrl, 33001U, "dual-yaw-normal");
+    const auto yaw = sentry_data.yaw_cmd.read();
+    expect(yaw.enable && yaw.yaw_epoch != 0U, "MANUAL output has no valid experiment session");
+
+    constexpr std::uint32_t issue = 33051U;
+    publish_inputs(issue, 3, 1);
+    auto imu = sentry_data.big_imu.read();
+    imu.timestamp = issue - 20U;
+    sentry_data.big_imu.publish(imu);
+    update(ctrl, "disagreeing-receive-times", issue, Mode::MANUAL);
+    expect(!sentry_data.yaw_cmd.read().enable && sentry_data.yaw_cmd.read().yaw_epoch == 0U,
+           "cross-channel receive skew did not stop the output");
+
+    publish_inputs(issue + 1U, 3, 1);
+    update(ctrl, "relative-states-recover", issue + 1U, Mode::MANUAL);
+    expect(sentry_data.yaw_cmd.read().enable && sentry_data.yaw_cmd.read().yaw_epoch != yaw.yaw_epoch,
+           "relative-input recovery reused the motion epoch");
+
+    publish_inputs(issue + 2U, 3, 1);
+    const float encoder_zero = cfg::gimbal.yaw.encoder.zero_rad;
+    sentry_data.yaw_fb.publish(feedback(issue + 2U, encoder_zero + 0.15f));
+    float fields[GimbalCtrl::kDualYawFields]{};
+    now = issue + 2U;
+    const auto count = ctrl.GetDualYawVofaData(fields);
+    expect(count == GimbalCtrl::kDualYawFields && fields[0] == 22012.0f && fields[1] == 1.0f,
+           "dual yaw experiment format header");
+    expect(std::fabs(fields[10] - 0.15f) < 1e-5f && fields[14] == 0.0f,
+           "relative angle does not belong to the captured encoder sample");
+    const auto crc = Sentry::DualYaw::telemetry_crc24(fields, count - 1U);
+    expect(fields[count - 1U] == static_cast<float>(crc), "dual yaw experiment CRC");
+    std::cout << "PASS dual yaw integrated relative validity and experiment sample\n";
+}
+#endif
 }
 
 int main()
@@ -427,8 +478,13 @@ int main()
     expect(sentry_data.yaw_cmd.read().enable, "manual takeover disabled valid output");
 
     publish_inputs(453, 3, 1, true, true, false);
+#if __has_include("../../shared/dual_yaw.hpp")
+    update(ctrl, "nonfinite-yaw-motor-speed-blocked", 453, Mode::MANUAL);
+    expect(!sentry_data.yaw_cmd.read().enable, "unverified relative speed allowed output");
+#else
     update(ctrl, "nonfinite-yaw-motor-speed-fallback", 453, Mode::MANUAL);
     expect(sentry_data.yaw_cmd.read().enable, "existing normal-mode speed fallback did not remain active");
+#endif
     publish_inputs(454, 3, 1);
     update(ctrl, "feedback-recovers", 454, Mode::MANUAL);
     expect(sentry_data.yaw_cmd.read().enable, "valid feedback did not recover");
@@ -469,4 +525,7 @@ int main()
     check_base_pid_witness();
     check_base_lag_algorithm();
     check_base_lag_lifecycle();
+#if __has_include("../../shared/dual_yaw.hpp")
+    check_relative_output_and_capture();
+#endif
 }
