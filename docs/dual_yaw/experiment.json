@@ -1,0 +1,11 @@
+{
+  "experiment_id": "TBD",
+  "board": "TBD",
+  "configuration": "TBD",
+  "firmware": "TBD",
+  "calibration_revision": "TBD",
+  "csv": "TBD",
+  "excitation_id": "TBD",
+  "time_alignment_confirmed": false,
+  "alignment_evidence": null
+}

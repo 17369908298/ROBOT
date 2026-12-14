@@ -1,0 +1,14 @@
+{
+  "confirmed": false,
+  "board": "TBD",
+  "configuration": "TBD",
+  "calibration_revision": "TBD",
+  "base_gamma": null,
+  "small_nm_per_raw": null,
+  "small_gamma": null,
+  "small_gear_ratio": null,
+  "small_efficiency": null,
+  "small_direction": null,
+  "small_compared_delay_ms": null,
+  "reference_report": null
+}
