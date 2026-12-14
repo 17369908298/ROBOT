@@ -42,6 +42,8 @@ class GimbalCtrl
     /** @brief 按既有 VOFA 通道顺序导出控制数据，并返回通道数。 */
     unsigned GetVofaData(float *values, bool full) const;
     /** @brief VOFA profile 4，导出本地位置门控的误差、状态及禁止原因。 */
+    static constexpr unsigned kDualYawFields = 47U;
+    unsigned GetDualYawVofaData(float *values) const;
     unsigned GetTrackingVofaData(float *values) const;
 
     /** @brief 按 robot_config.hpp 中的配置初始化控制器。 */
@@ -251,7 +253,11 @@ class GimbalCtrl
     struct Dual
     {
         ALG::Omni::DualYawDetail::TimeConstantAlphaCache alpha_cache{};
-        ALG::Omni::DualYawReactionFeedforward reaction_ff{};
+        Sentry::DualYaw::ReactionFeedforward reaction_ff{};
+        Sentry::DualYaw::RelativeCheck relative{};
+        std::uint32_t active_epoch = 0U;
+        std::uint32_t last_epoch = 0U;
+        mutable std::uint32_t telemetry_sequence = 0U;
         struct State
         {
             float raw_speed_radps{}, speed_radps{}, reaction_nm{};

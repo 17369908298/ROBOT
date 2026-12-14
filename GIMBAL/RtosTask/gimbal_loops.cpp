@@ -35,6 +35,12 @@ bool GimbalCtrl::update_control(OnmiGimbalMode mode, const Sentry::IMUData &main
         return false;
     }
 
+    if (dual_.active_epoch == 0U)
+    {
+        if (++dual_.last_epoch == 0U)
+            ++dual_.last_epoch;
+        dual_.active_epoch = dual_.last_epoch;
+    }
     yaw_.offset_rad = current_yaw_offset_rad();
 
     base_.loop.speed_radps = base_.speed_lpf.update(base_imu_gyro_radps, DT_SEC);
@@ -125,8 +131,12 @@ bool GimbalCtrl::update_control(OnmiGimbalMode mode, const Sentry::IMUData &main
     if (mode == OnmiGimbalMode::VISION)
     {
 
-        float omega_ref = vision_.ref.speed_radps;
-        float alpha_ref = vision_.ref.accel_radps2;
+        const float omega_ref = Sentry::DualYaw::outward_at_stop(
+                                    vision_.ref.speed_radps, yaw_.ref_offset_rad, SAFETY_YAW_MECH_LIMIT_RAD)
+                                    ? 0.0f : vision_.ref.speed_radps;
+        const float alpha_ref = Sentry::DualYaw::outward_at_stop(
+                                    vision_.ref.accel_radps2, yaw_.ref_offset_rad, SAFETY_YAW_MECH_LIMIT_RAD)
+                                    ? 0.0f : vision_.ref.accel_radps2;
 
         yaw_.loop.raw_ref_radps = omega_ref;
         yaw_.loop.ref_radps = omega_ref;
@@ -173,36 +183,48 @@ bool GimbalCtrl::update_control(OnmiGimbalMode mode, const Sentry::IMUData &main
         yaw_.loop.cmd_raw = yaw_.torque_converter.torque_to_command(yaw_.loop.manual_torque_nm);
     }
 
-    if (mode == OnmiGimbalMode::VISION || mode == OnmiGimbalMode::SENTRY || false)
+    // 正常工况中到达机械边界后禁止继续向外驱动，仍可回到有效区间。
+    if (Sentry::DualYaw::outward_at_stop(yaw_.loop.cmd_raw, yaw_.offset_rad, SAFETY_YAW_MECH_LIMIT_RAD))
+        yaw_.loop.cmd_raw = 0;
+
+    if (mode == OnmiGimbalMode::VISION || mode == OnmiGimbalMode::SENTRY)
     {
-
-        dual_.state.reaction_nm = dual_.reaction_ff.update_from_yaw_torque_and_rel_speed(
-            yaw_.loop.torque_nm,
-
-            dual_.state.raw_speed_radps, DT_SEC);
+        const auto &reaction_config = cfg::gimbal.dual_yaw.reaction;
+        const auto &motor = cfg::gimbal.yaw.motor;
+        const auto &mit = cfg::gimbal.base.mit;
+        Sentry::DualYaw::ReactionOutput reaction{};
+        if (reaction_config.calibration_verified)
+        {
+            const auto commands = sentry_data.yaw_submissions.read();
+            const float feedback_nm = base_.loop.torque_nm + mit.torque_offset_nm;
+            reaction = dual_.reaction_ff.update(
+                reaction_config, commands.latest, commands.previous, Sentry::Time::now_ms(),
+                dual_.active_epoch, motor.torque_constant_nm_per_a * motor.current_max_a / motor.command_max_raw,
+                -mit.torque_limit_nm - feedback_nm, mit.torque_limit_nm - feedback_nm, DT_SEC);
+        }
+        // DOB 原模型使用 MIT 命令力矩域。标定后的 Small 反力矩按 Base 标度换到同一域。
+        const float known_dist_nm = reaction.valid ? -reaction.small_estimate_nm / reaction_config.base_gamma : 0.0f;
+        float torque_before_dist = base_.loop.torque_nm;
+        if (reaction.valid)
+        {
+            const auto base_command = sentry_data.base_submission.read();
+            if (Sentry::DualYaw::recent(base_command, Sentry::Time::now_ms(), dual_.active_epoch))
+                torque_before_dist = Sentry::DualYaw::base_nominal_nm(base_command.raw);
+        }
+        base_.loop.dist_torque_nm = base_.disturbance.update(
+            base_.loop.speed_radps, torque_before_dist, known_dist_nm, DT_SEC);
+        base_.loop.torque_nm += base_.loop.dist_torque_nm;
+        const float with_offset_nm = base_.loop.torque_nm + mit.torque_offset_nm;
+        const float min_ff_nm = std::min(-mit.torque_limit_nm - with_offset_nm, 0.0f);
+        const float max_ff_nm = std::max(mit.torque_limit_nm - with_offset_nm, 0.0f);
+        dual_.state.reaction_nm = std::clamp(reaction.base_feedforward_nm, min_ff_nm, max_ff_nm);
         base_.loop.torque_nm += dual_.state.reaction_nm;
     }
     else
     {
-
+        dual_.reaction_ff.reset();
         dual_.state.reaction_nm = 0.0f;
-
-        dual_.reaction_ff.reset(0.0f);
-    }
-
-    if (mode == OnmiGimbalMode::VISION || mode == OnmiGimbalMode::SENTRY)
-    {
-
-        const float torque_before_dist = base_.loop.torque_nm;
-        base_.loop.dist_torque_nm = base_.disturbance.update(
-            base_.loop.speed_radps, torque_before_dist, -dual_.state.reaction_nm, DT_SEC);
-        base_.loop.torque_nm += base_.loop.dist_torque_nm;
-    }
-    else
-    {
-
-        base_.disturbance.reset(std::isfinite(base_.loop.speed_radps) ? base_.loop.speed_radps
-                                                                      : 0.0f);
+        base_.disturbance.reset(std::isfinite(base_.loop.speed_radps) ? base_.loop.speed_radps : 0.0f);
         base_.loop.dist_torque_nm = 0.0f;
     }
 
@@ -288,7 +310,7 @@ void GimbalCtrl::reset_pids(bool reset_roll)
     manual_.planner.reset(0.0f, 0.0f);
     manual_.ready = false;
     reset_vis_base_planner();
-    dual_.reaction_ff.reset(0.0f);
+    dual_.reaction_ff.reset();
     base_.disturbance.reset(std::isfinite(base_.loop.speed_radps) ? base_.loop.speed_radps : 0.0f);
     yaw_.angle_pid.reset();
     yaw_.speed_pid.reset();
@@ -360,7 +382,8 @@ void GimbalCtrl::reset_control_outputs()
     manual_.raw_ref_radps = 0.0f;
     base_.speed_lpf.clear();
     dual_.state = {};
-    dual_.reaction_ff.reset(0.0f);
+    dual_.active_epoch = 0U;
+    dual_.reaction_ff.reset();
     vision_.ref = {};
     manual_.planner.reset(0.0f, 0.0f);
     manual_.ready = false;
@@ -472,12 +495,6 @@ void GimbalCtrl::configure_gimbal_ctrls()
                                  cfg::gimbal.base.observer.nominal_damping_nms_rad,
                                  cfg::gimbal.base.observer.bandwidth_rad_s, cfg::gimbal.base.observer.comp_gain,
                                  cfg::gimbal.base.observer.comp_limit_nm});
-    dual_.reaction_ff.configure(
-        {cfg::gimbal.yaw.motor.torque_constant_nm_per_a, cfg::gimbal.dual_yaw.reaction.comp_gain,
-         cfg::gimbal.dual_yaw.reaction.filter_cutoff_hz, cfg::gimbal.dual_yaw.reaction.torque_limit_nm,
-         cfg::gimbal.dual_yaw.reaction.torque_slew_rate_nmps, cfg::gimbal.dual_yaw.reaction.coupled_inertia_kgm2,
-         cfg::gimbal.dual_yaw.reaction.inertia_gain, cfg::gimbal.dual_yaw.reaction.rel_speed_filter_cutoff_hz,
-         cfg::gimbal.dual_yaw.reaction.rel_accel_filter_cutoff_hz});
     yaw_.auto_ctrl.configure({cfg::gimbal.yaw.auto_control.j_kg_m2,
                               cfg::gimbal.yaw.auto_control.b_nms_rad,
                               cfg::gimbal.yaw.auto_control.k_theta,

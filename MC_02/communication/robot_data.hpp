@@ -1,6 +1,7 @@
 #pragma once
 #include "main.h"
 #include "../../shared/sentry_fsm.hpp"
+#include "../../shared/dual_yaw.hpp"
 #include <cstdint>
 #include <cstddef>
 #include <cstring>
@@ -55,6 +56,8 @@ struct MotorFeedback
     float total_angle_rad;
     float out_torque_Nm;
     float motor_current_A;
+    std::int16_t yaw_protocol_speed_raw;
+    std::int16_t yaw_protocol_effort_raw;
 
     float angle_deg() const { return rotor_angle_deg; }
 
@@ -100,6 +103,8 @@ struct MotorCommand
     int16_t current = 0;
     bool enable = true;
     bool reinitialize = false;
+    std::uint32_t yaw_epoch = 0U;
+    std::uint32_t yaw_timestamp_ms = 0U;
 };
 /** @brief DM 电机 MIT 命令；角度用 rad、速度用 rad/s、转矩用 N*m。 */
 struct DMMITCommand
@@ -112,6 +117,7 @@ struct DMMITCommand
     bool enable = true;
     bool reinitialize = false;
     uint32_t timestamp;
+    std::uint32_t yaw_epoch = 0U;
 };
 /** @brief DM 电机握手状态及最近一帧反馈信息。 */
 struct DMMotorStatus
@@ -548,6 +554,13 @@ struct RobotState
     Snapshot<Sentry::DMMITCommand> base_mit;
     Snapshot<Sentry::MotorFeedback> yaw_fb;
     Snapshot<Sentry::MotorCommand> yaw_cmd;
+    struct YawSubmissions
+    {
+        Sentry::DualYaw::SubmittedCommand latest{};
+        Sentry::DualYaw::SubmittedCommand previous{};
+    };
+    Snapshot<YawSubmissions> yaw_submissions;
+    Snapshot<Sentry::DualYaw::SubmittedCommand> base_submission;
     Snapshot<Sentry::MotorFeedback> pitch_fb;
     Snapshot<Sentry::MotorCommand> pitch_cmd;
     Snapshot<Sentry::DMMotorStatus> pitch_status;

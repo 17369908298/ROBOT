@@ -40,7 +40,8 @@ bool GimbalCtrl::set_idle_ref()
 {
     yaw_.ref_rad = yaw_.angle_rad;
     yaw_.aim_rad = yaw_.ref_rad;
-    yaw_.offset_rad = current_yaw_offset_rad();
+    const float offset_rad = current_yaw_offset_rad();
+    yaw_.offset_rad = std::isfinite(offset_rad) ? offset_rad : 0.0f;
     yaw_.limit.reset(yaw_.offset_rad);
     yaw_.ref_offset_rad = yaw_.limit.target();
     pitch_.limit.reset(pitch_.angle_rad);
@@ -265,8 +266,7 @@ void GimbalCtrl::update_mode_switch_blend(std::uint32_t now_ms)
 
 float GimbalCtrl::current_yaw_offset_rad() const
 {
-    const float rel_rad = encoder_rel_yaw_rad();
-    return std::isfinite(rel_rad) ? rel_rad : 0.0f;
+    return encoder_rel_yaw_rad();
 }
 
 bool GimbalCtrl::set_sentry_yaw_ref_from_offset(float ref_offset_rad)
@@ -409,19 +409,8 @@ void GimbalCtrl::update_vis_base_planner(float dt_sec)
 
     const float q_error = vision_.q.predicted_rad - cfg::gimbal.vision.q.center_rad;
     vision_.q.error_rad = q_error;
-    const float q_abs = std::fabs(q_error);
-    const float q_start = std::fabs(cfg::gimbal.vision.q.soft_start_rad);
-    const float q_full = std::fmax(q_start + 1.0e-4f, std::fabs(cfg::gimbal.vision.q.soft_full_rad));
-    float q_weight = 0.0f;
-    if (q_abs >= q_full)
-    {
-        q_weight = 1.0f;
-    }
-    else if (q_abs > q_start)
-    {
-        const float x = (q_abs - q_start) / (q_full - q_start);
-        q_weight = x * x * (3.0f - 2.0f * x);
-    }
+    const float q_weight = Sentry::DualYaw::recenter_weight(
+        q_error, cfg::gimbal.vision.q.soft_start_rad, cfg::gimbal.vision.q.soft_full_rad);
     vision_.q.center_weight = q_weight;
 
     const float normal_wn = std::fmax(cfg::gimbal.vision.base.trend.bandwidth_rad_s, 0.01f);

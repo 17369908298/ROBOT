@@ -56,6 +56,15 @@ void GimbalCtrl::Update()
     const auto in = readInputs();
 
     updateFeedback(in);
+    const auto &quality = cfg::gimbal.dual_yaw.coordination;
+    dual_.relative = Sentry::DualYaw::check_relative(
+        std::isfinite(in.smallFb.output_angle_rad) ? encoder_rel_yaw_rad()
+                                                 : std::numeric_limits<float>::quiet_NaN(),
+        in.smallFb.output_speed_radps,
+        Sentry::Utils::deg_to_rad(in.mainImu.gyro_dps[2]),
+        Sentry::Utils::deg_to_rad(in.bigImu.gyro_dps[cfg::gimbal.input.base_imu_yaw_axis]),
+        in.smallFb.online ? in.smallFb.timestamp : 0U, in.mainImu.timestamp, in.bigImu.timestamp,
+        Sentry::Time::now_ms(), quality.max_age_ms, quality.max_skew_ms, quality.max_speed_error_radps);
 
     // 使用本轮原始视觉位置和原始 IMU 角度，避免保留的旧反馈或插值参考产生假到位。
     tracking_.status.vision = in.vision;
@@ -63,7 +72,8 @@ void GimbalCtrl::Update()
     tracking_.status.pitch_error_rad = in.vision.pitch_angle_rad - read_pitch_rad(in.mainImu);
     tracking_.feedback_ms = in.mainImu.timestamp;
 
-    update_vis_yaw_alignment();
+    if (dual_.relative.state.valid)
+        update_vis_yaw_alignment();
 
     const bool vis_locked_raw = vis_lock_active(in.vision);
     const bool vis_locked = update_vis_mode_debounce(vis_locked_raw, in.nowMs);
@@ -125,6 +135,11 @@ void GimbalCtrl::Update()
                                   auto_switch_selected && sentry_roll_angle_in_range()),
                       in.nowMs);
     const bool mode_switched = state_.fsm.changed();
+    if (mode_switched)
+    {
+        dual_.active_epoch = 0U;
+        dual_.reaction_ff.reset();
+    }
     const OnmiGimbalMode previous_mode = state_.fsm.previous_state();
     const OnmiGimbalMode current_mode = state_.fsm.state();
     const bool pose_ready = system_safe_for_tf_output(in.remote, state_.motors_ready, state_.fb_stale);
@@ -226,6 +241,11 @@ void GimbalCtrl::Update()
         }
         else
         {
+            if (!dual_.relative.state.valid)
+            {
+                stop_after_control_failure();
+                return;
+            }
             if (tf_.external_pending)
             {
 
@@ -1207,7 +1227,10 @@ void GimbalCtrl::publish_control(bool enable)
     }
     base_cmd.enable = enable;
     base_cmd.timestamp = now;
+    base_cmd.yaw_epoch = enable && !tf_dm_control ? dual_.active_epoch : 0U;
     sentry_data.base_mit.publish(base_cmd);
+    if (!enable || tf_dm_control)
+        dual_.active_epoch = 0U;
 
     Sentry::DMMITCommand pitch_cmd{};
     pitch_cmd.pos_rad = 0.0f;
@@ -1255,7 +1278,7 @@ void GimbalCtrl::publish_control(bool enable)
 
     const std::int16_t yaw_final_command = enable ? yaw_.loop.cmd_raw : 0;
     {
-        sentry_data.yaw_cmd.publish(Sentry::MotorCommand{yaw_final_command, enable});
+        sentry_data.yaw_cmd.publish(Sentry::MotorCommand{yaw_final_command, enable, false, base_cmd.yaw_epoch, now});
     }
 
     const float applied_yaw_torque_nm =
@@ -1423,8 +1446,8 @@ unsigned GimbalCtrl::GetVofaData(float *out, bool full) const
         wrap_angle_rad(base_.angle_rad),
         base_.motor.angle_rad,
         dual_.state.speed_radps,
-        dual_.reaction_ff.rel_accel_radps2(),
-        dual_.reaction_ff.inertia_comp_nm(),
+        0.0f, // 旧相对加速度通道保留索引。
+        0.0f, // 旧惯量补偿已停用。
         yaw_.torque_converter.command_to_torque_Nm(sentry_data.yaw_cmd.read().current)};
     std::copy(data, data + 29, out);
     return 29;
@@ -1442,4 +1465,84 @@ unsigned GimbalCtrl::GetTrackingVofaData(float *out) const
                           float(sentry_data.dial_cmd.read().current)};
     std::copy(data, data + 9, out);
     return 9;
+}
+
+unsigned GimbalCtrl::GetDualYawVofaData(float *out) const
+{
+    using Sentry::DualYaw::recent;
+    const auto small_imu = sentry_data.main_imu.read();
+    const auto base_imu = sentry_data.big_imu.read();
+    const auto small_fb = sentry_data.yaw_fb.read();
+    const auto base_fb = sentry_data.base_fb.read();
+    const auto small_tx = sentry_data.yaw_submissions.read().latest;
+    const auto base_tx = sentry_data.base_submission.read();
+    const auto base_cmd = sentry_data.base_mit.read();
+    const std::uint32_t now_ms = Sentry::Time::now_ms();
+    const auto q_rad = small_fb.online && std::isfinite(small_fb.output_angle_rad)
+        ? wrap_angle_rad(angle_error_rad(small_fb.output_angle_rad, cfg::gimbal.yaw.encoder.zero_rad))
+        : std::numeric_limits<float>::quiet_NaN();
+    const auto small_radps = Sentry::Utils::deg_to_rad(small_imu.gyro_dps[2]);
+    const auto base_radps = Sentry::Utils::deg_to_rad(base_imu.gyro_dps[cfg::gimbal.input.base_imu_yaw_axis]);
+    const auto &quality = cfg::gimbal.dual_yaw.coordination;
+    const auto relative = Sentry::DualYaw::check_relative(
+        q_rad, small_fb.output_speed_radps, small_radps, base_radps, small_fb.timestamp, small_imu.timestamp,
+        base_imu.timestamp, now_ms, quality.max_age_ms, quality.max_skew_ms, quality.max_speed_error_radps);
+    const auto epoch = dual_.active_epoch;
+    const bool base_recent = recent(base_tx, now_ms, epoch);
+    const bool small_recent = recent(small_tx, now_ms, epoch);
+    const bool finite_inputs = std::isfinite(q_rad) && std::isfinite(small_fb.output_speed_radps) &&
+        std::isfinite(small_radps) && std::isfinite(base_radps) &&
+        std::isfinite(small_imu.angle_deg[2]) &&
+        std::isfinite(base_imu.angle_deg[cfg::gimbal.input.base_imu_yaw_axis]);
+    const unsigned flags = (base_tx.accepted ? 1U : 0U) | (small_tx.accepted ? 2U : 0U) |
+        (base_recent ? 4U : 0U) | (small_recent ? 8U : 0U) | (relative.state.valid ? 16U : 0U) |
+        (finite_inputs ? 32U : 0U) | (base_cmd.enable ? 64U : 0U) |
+        ((std::fabs(base_cmd.torque_nm) >= cfg::gimbal.base.mit.torque_limit_nm) ? 128U : 0U) |
+        ((std::fabs(float(small_tx.raw)) >= cfg::gimbal.yaw.motor.command_limit_raw) ? 256U : 0U) |
+        (tf_.fsm.faulted() ? 512U : 0U);
+    const auto age = [now_ms](std::uint32_t stamp)
+    {
+        return stamp == 0U ? -1.0f : float(std::min(now_ms - stamp, 65535U));
+    };
+    const auto impulse = [now_ms](const Sentry::DualYaw::SubmittedCommand &command, bool valid)
+    {
+        const auto open_interval = valid ? std::int32_t(command.raw) *
+                                          std::int32_t(now_ms - command.timestamp_ms) : 0;
+        return command.impulse_raw_ms + static_cast<std::uint32_t>(open_interval);
+    };
+    const auto finite = [](float value) { return std::isfinite(value) ? value : 0.0f; };
+    const auto put_bits = [&out](std::uint32_t value)
+    {
+        *out++ = float(value & 0xFFFFU);
+        *out++ = float(value >> 16U);
+    };
+    const float *const payload = out;
+    *out++ = 22012.0f;
+    *out++ = 1.0f;
+    put_bits(now_ms);
+    put_bits(++dual_.telemetry_sequence);
+    for (const float value : {
+             Sentry::Utils::deg_to_rad(base_imu.angle_deg[cfg::gimbal.input.base_imu_yaw_axis]), base_radps,
+             Sentry::Utils::deg_to_rad(small_imu.angle_deg[2]), small_radps,
+             q_rad, small_fb.output_speed_radps, age(small_imu.timestamp), age(base_imu.timestamp),
+             age(small_fb.timestamp), age(base_fb.timestamp), age(base_tx.timestamp_ms), age(small_tx.timestamp_ms),
+             float(base_tx.raw), float(small_tx.raw), base_fb.out_torque_Nm, small_fb.out_torque_Nm,
+             float(base_fb.yaw_protocol_effort_raw), float(small_fb.yaw_protocol_effort_raw),
+             float(state_.fsm.state()), float(flags), float(relative.fault), base_cmd.torque_nm,
+             dual_.state.reaction_nm})
+        *out++ = finite(value);
+    put_bits(impulse(base_tx, base_recent));
+    put_bits(impulse(small_tx, small_recent));
+    put_bits(base_tx.discontinuities);
+    put_bits(small_tx.discontinuities);
+    put_bits(epoch);
+    *out++ = finite(base_cmd.vel_radps);
+    *out++ = finite(base_cmd.kp);
+    *out++ = finite(base_cmd.kd);
+    *out++ = finite(base_cmd.pos_rad);
+    *out++ = float(cfg::gimbal.dual_yaw.reaction.calibration_verified && cfg::gimbal.dual_yaw.reaction.enabled);
+    *out++ = age(base_tx.source_ms);
+    *out++ = age(small_tx.source_ms);
+    *out = float(Sentry::DualYaw::telemetry_crc24(payload, kDualYawFields - 1U));
+    return kDualYawFields;
 }

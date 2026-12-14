@@ -38,7 +38,27 @@ template <class Motor> Sentry::MotorFeedback ReadMotor(Motor &motor, uint8_t id,
     return fb;
 }
 } // namespace
-BSP::Motor::DM::J6006_2EC<1> base_motor(0, {3}, {2}, Bus::HAL_Can1);
+namespace
+{
+using BaseDriver = BSP::Motor::DM::J6006_2EC<1>;
+// 仅 Base 的应用层适配需要提交证据。恢复机仍调用原驱动的清错、使能和关闭。
+class BaseYawMotor : public BaseDriver
+{
+public:
+    using BaseDriver::BaseDriver;
+    Sentry::DualYaw::MitSubmission submission{};
+
+    void ctrl_Mit(std::uint8_t id, float position, float speed, float kp, float kd, float torque)
+    {
+        if (id != 1U)
+            return;
+        submission = Sentry::DualYaw::submit_base<HAL::CAN::Frame>(
+            HAL::CAN::get_can_bus_instance().get_device(fdcan_device_id_), send_idxs_[0], params_,
+            BSP::Motor::DM::EncodeMitField, position, speed, kp, kd, torque);
+    }
+};
+BaseYawMotor base_motor(0, {3}, {2}, Bus::HAL_Can1);
+} // namespace
 BSP::Motor::DM::J4310_2EC<1> pitch_motor(0, {5}, {4}, Bus::HAL_Can1);
 BSP::Motor::DM::J4310_2EC<1> roll_motor(0, {7}, {6}, Bus::HAL_Can1);
 BSP::Motor::Dji::GM6020<1> yaw_motor(0x204, {2}, 0x1fe, Bus::HAL_Can2);
@@ -57,7 +77,13 @@ void Can1Receive(const HAL::CAN::Frame &frame)
     pitch_motor.Parse(frame);
     roll_motor.Parse(frame);
     if (frame.id == 3)
-        sentry_data.base_fb.publish(ReadMotor(base_motor, 1, 1));
+    {
+        auto fb = ReadMotor(base_motor, 1, 1);
+        fb.angle_enc = static_cast<std::int16_t>(std::uint16_t(frame.data[1]) << 8U | frame.data[2]);
+        fb.yaw_protocol_speed_raw = static_cast<std::int16_t>(std::uint16_t(frame.data[3]) << 4U | frame.data[4] >> 4U);
+        fb.yaw_protocol_effort_raw = static_cast<std::int16_t>((frame.data[4] & 0xFU) << 8U | frame.data[5]);
+        sentry_data.base_fb.publish(fb);
+    }
     if (frame.id == 5)
         sentry_data.pitch_fb.publish(ReadMotor(pitch_motor, 1, 1));
     if (frame.id == 7)
@@ -73,6 +99,9 @@ void Can2Receive(const HAL::CAN::Frame &frame)
     if (frame.id == 0x206)
     {
         auto fb = ReadMotor(yaw_motor, 1, 1);
+        fb.angle_enc = static_cast<std::int16_t>(std::uint16_t(frame.data[0]) << 8U | frame.data[1]);
+        fb.yaw_protocol_speed_raw = static_cast<std::int16_t>(std::uint16_t(frame.data[2]) << 8U | frame.data[3]);
+        fb.yaw_protocol_effort_raw = static_cast<std::int16_t>(std::uint16_t(frame.data[4]) << 8U | frame.data[5]);
         fb.out_torque_Nm = fb.motor_current_A * 0.741f;
         sentry_data.yaw_fb.publish(fb);
     }
@@ -103,8 +132,22 @@ void Can1Send(std::uint8_t slot)
     switch (slot)
     {
     case 0U:
-        sentry_data.base_status.publish(base_fsm.Update(sentry_data.base_mit.read(), 2, 3));
+    {
+        static Sentry::DualYaw::SubmittedCommand submission{};
+        const auto command = sentry_data.base_mit.read();
+        base_motor.submission = {};
+        const auto status = base_fsm.Update(command, 2, 3);
+        const std::uint32_t submitted_ms = Sentry::Time::now_ms();
+        const bool active = status.enabled && command.enable && base_motor.submission.pure_torque &&
+                            Sentry::Time::fresh(command.timestamp, 50U);
+        submission = Sentry::DualYaw::record_submission(submission, submitted_ms, command.yaw_epoch,
+                                                       base_motor.submission.raw, base_motor.submission.accepted,
+                                                       active,
+                                                       command.timestamp);
+        sentry_data.base_submission.publish(submission);
+        sentry_data.base_status.publish(status);
         break;
+    }
     case 1U:
         sentry_data.pitch_status.publish(pitch_fsm.Update(sentry_data.pitch_mit.read(), 4, 5));
         break;
@@ -119,9 +162,14 @@ void Can2Send(std::uint8_t slot)
     {
     case 0U:
     {
+        static decltype(sentry_data)::YawSubmissions submissions{};
         const auto yaw = sentry_data.yaw_cmd.read();
-        yaw_motor.setCAN(yaw.enable ? yaw.current : 0, 2);
-        yaw_motor.sendCAN();
+        const auto now_ms = [] { return Sentry::Time::now_ms(); };
+        submissions.previous = submissions.latest;
+        submissions.latest = Sentry::DualYaw::submit_small<HAL::CAN::Frame>(
+            HAL::CAN::get_can_bus_instance().get_can2(), now_ms, submissions.previous,
+            yaw.enable, yaw.current, yaw.yaw_epoch, yaw.yaw_timestamp_ms);
+        sentry_data.yaw_submissions.publish(submissions);
         break;
     }
     case 1U:

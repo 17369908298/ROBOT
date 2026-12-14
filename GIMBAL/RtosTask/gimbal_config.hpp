@@ -1,4 +1,5 @@
 #pragma once
+#include "../../shared/dual_yaw.hpp"
 #include <cstdint>
 
 namespace AppConfig::OnmiGimbal
@@ -320,18 +321,13 @@ struct GimbalConfig
             float relative_speed_tau_sec{0.025f}; // VOFA 相对角速度观测量使用的一阶低通时间常数（s）。
         } filter{};
 
-        // 双 yaw 轴反作用转矩补偿增益、滤波及输出限制。
-        struct Reaction
+        Sentry::DualYaw::ReactionConfig reaction{}; // 标定记录、极性和延迟均待核实，默认关闭。
+        struct Coordination
         {
-            float comp_gain{2.0f}; // 将小 yaw 控制转矩换算为大 yaw 反作用前馈转矩的增益。
-            float filter_cutoff_hz{50.0f}; // 转矩前馈与惯量补偿相加并限幅后的一阶低通截止频率（Hz）。
-            float torque_limit_nm{2.0f}; // 双 yaw 反作用补偿转矩的绝对值上限（N·m）。
-            float torque_slew_rate_nmps{2000.0f}; // 双 yaw 反作用补偿转矩每秒允许的最大变化量（N·m/s）。
-            float coupled_inertia_kgm2{0.009f}; // 相对角加速度换算为补偿转矩时使用的耦合转动惯量（kg·m²）。
-            float inertia_gain{-1.0f}; // 惯量补偿的倍率和极性，取 0 时惯量项为 0。
-            float rel_speed_filter_cutoff_hz{30.0f}; // 补偿器内部对双 IMU 原始角速度差低通时的截止频率（Hz）。
-            float rel_accel_filter_cutoff_hz{15.0f}; // 将滤波后的相对角速度差分后，对角加速度低通的截止频率（Hz）。
-        } reaction{};
+            std::uint32_t max_age_ms{30U};  // 本地接收年龄，待台架确认实际采样延迟。
+            std::uint32_t max_skew_ms{12U}; // 三路本地接收时间差。
+            float max_speed_error_radps{5.0f}; // 陀螺差与编码器速度一致性阈值，待实测。
+        } coordination{};
     } dual_yaw{};
 
     // 巡逻模式开关、底盘巡航速度和双轴扫描参数。
