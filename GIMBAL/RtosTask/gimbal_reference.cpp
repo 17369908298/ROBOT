@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 
+using ALG::Omni::DualYawAlgorithm;
 using OnmiGimbalDetail::clamp_by_abs_limit;
 using OnmiGimbalDetail::DT7_CH_RIGHT_X;
 using OnmiGimbalDetail::DT7_CH_RIGHT_Y;
@@ -409,7 +410,7 @@ void GimbalCtrl::update_vis_base_planner(float dt_sec)
 
     const float q_error = vision_.q.predicted_rad - cfg::gimbal.vision.q.center_rad;
     vision_.q.error_rad = q_error;
-    const float q_weight = Sentry::DualYaw::recenter_weight(
+    const float q_weight = DualYawAlgorithm::recenter_weight(
         q_error, cfg::gimbal.vision.q.soft_start_rad, cfg::gimbal.vision.q.soft_full_rad);
     vision_.q.center_weight = q_weight;
 

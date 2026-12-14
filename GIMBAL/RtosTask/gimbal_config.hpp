@@ -1,5 +1,5 @@
 #pragma once
-#include "../../shared/dual_yaw.hpp"
+#include "user/core/Alg/Omni/dual_yaw_algorithm.hpp"
 #include <cstdint>
 
 namespace AppConfig::OnmiGimbal
@@ -321,7 +321,7 @@ struct GimbalConfig
             float relative_speed_tau_sec{0.025f}; // VOFA 相对角速度观测量使用的一阶低通时间常数（s）。
         } filter{};
 
-        Sentry::DualYaw::ReactionConfig reaction{}; // 标定记录、极性和延迟均待核实，默认关闭。
+        ALG::Omni::DualYawAlgorithm::ReactionConfig reaction{}; // 标定记录、极性和延迟均待核实，默认关闭。
         struct Coordination
         {
             std::uint32_t max_age_ms{30U};  // 本地接收年龄，待台架确认实际采样延迟。

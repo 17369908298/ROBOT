@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 
+using ALG::Omni::DualYawAlgorithm;
 using OnmiGimbalDetail::clamp_by_abs_limit;
 using OnmiGimbalDetail::shortest_setpoint_rad;
 using OnmiGimbalDetail::valid_tuning_value;
@@ -131,10 +132,10 @@ bool GimbalCtrl::update_control(OnmiGimbalMode mode, const Sentry::IMUData &main
     if (mode == OnmiGimbalMode::VISION)
     {
 
-        const float omega_ref = Sentry::DualYaw::outward_at_stop(
+        const float omega_ref = DualYawAlgorithm::outward_at_stop(
                                     vision_.ref.speed_radps, yaw_.ref_offset_rad, SAFETY_YAW_MECH_LIMIT_RAD)
                                     ? 0.0f : vision_.ref.speed_radps;
-        const float alpha_ref = Sentry::DualYaw::outward_at_stop(
+        const float alpha_ref = DualYawAlgorithm::outward_at_stop(
                                     vision_.ref.accel_radps2, yaw_.ref_offset_rad, SAFETY_YAW_MECH_LIMIT_RAD)
                                     ? 0.0f : vision_.ref.accel_radps2;
 
@@ -184,7 +185,7 @@ bool GimbalCtrl::update_control(OnmiGimbalMode mode, const Sentry::IMUData &main
     }
 
     // 正常工况中到达机械边界后禁止继续向外驱动，仍可回到有效区间。
-    if (Sentry::DualYaw::outward_at_stop(yaw_.loop.cmd_raw, yaw_.offset_rad, SAFETY_YAW_MECH_LIMIT_RAD))
+    if (DualYawAlgorithm::outward_at_stop(yaw_.loop.cmd_raw, yaw_.offset_rad, SAFETY_YAW_MECH_LIMIT_RAD))
         yaw_.loop.cmd_raw = 0;
 
     if (mode == OnmiGimbalMode::VISION || mode == OnmiGimbalMode::SENTRY)
@@ -192,14 +193,21 @@ bool GimbalCtrl::update_control(OnmiGimbalMode mode, const Sentry::IMUData &main
         const auto &reaction_config = cfg::gimbal.dual_yaw.reaction;
         const auto &motor = cfg::gimbal.yaw.motor;
         const auto &mit = cfg::gimbal.base.mit;
-        Sentry::DualYaw::ReactionOutput reaction{};
+        DualYawAlgorithm::ReactionOutput reaction{};
         if (reaction_config.calibration_verified)
         {
             const auto commands = sentry_data.yaw_submissions.read();
             const float feedback_nm = base_.loop.torque_nm + mit.torque_offset_nm;
-            reaction = dual_.reaction_ff.update(
-                reaction_config, commands.latest, commands.previous, Sentry::Time::now_ms(),
-                dual_.active_epoch, motor.torque_constant_nm_per_a * motor.current_max_a / motor.command_max_raw,
+            const auto now_ms = Sentry::Time::now_ms();
+            const auto torque_sample = [now_ms, epoch = dual_.active_epoch](
+                const Sentry::DualYawTransport::SubmittedCommand &command) -> DualYawAlgorithm::SmallTorqueCommand
+            {
+                return {command.raw, now_ms - command.timestamp_ms,
+                        Sentry::DualYawTransport::recent(command, now_ms, epoch)};
+            };
+            reaction = dual_.algorithm.update_reaction(
+                reaction_config, torque_sample(commands.latest), torque_sample(commands.previous),
+                motor.torque_constant_nm_per_a * motor.current_max_a / motor.command_max_raw,
                 -mit.torque_limit_nm - feedback_nm, mit.torque_limit_nm - feedback_nm, DT_SEC);
         }
         // DOB 原模型使用 MIT 命令力矩域。标定后的 Small 反力矩按 Base 标度换到同一域。
@@ -208,21 +216,20 @@ bool GimbalCtrl::update_control(OnmiGimbalMode mode, const Sentry::IMUData &main
         if (reaction.valid)
         {
             const auto base_command = sentry_data.base_submission.read();
-            if (Sentry::DualYaw::recent(base_command, Sentry::Time::now_ms(), dual_.active_epoch))
-                torque_before_dist = Sentry::DualYaw::base_nominal_nm(base_command.raw);
+            if (Sentry::DualYawTransport::recent(base_command, Sentry::Time::now_ms(), dual_.active_epoch))
+                torque_before_dist = Sentry::DualYawTransport::base_nominal_nm(base_command.raw);
         }
         base_.loop.dist_torque_nm = base_.disturbance.update(
             base_.loop.speed_radps, torque_before_dist, known_dist_nm, DT_SEC);
         base_.loop.torque_nm += base_.loop.dist_torque_nm;
         const float with_offset_nm = base_.loop.torque_nm + mit.torque_offset_nm;
-        const float min_ff_nm = std::min(-mit.torque_limit_nm - with_offset_nm, 0.0f);
-        const float max_ff_nm = std::max(mit.torque_limit_nm - with_offset_nm, 0.0f);
-        dual_.state.reaction_nm = std::clamp(reaction.base_feedforward_nm, min_ff_nm, max_ff_nm);
+        dual_.state.reaction_nm = DualYawAlgorithm::limit_reaction_to_headroom(
+            reaction.base_feedforward_nm, -mit.torque_limit_nm - with_offset_nm, mit.torque_limit_nm - with_offset_nm);
         base_.loop.torque_nm += dual_.state.reaction_nm;
     }
     else
     {
-        dual_.reaction_ff.reset();
+        dual_.algorithm.reset_reaction();
         dual_.state.reaction_nm = 0.0f;
         base_.disturbance.reset(std::isfinite(base_.loop.speed_radps) ? base_.loop.speed_radps : 0.0f);
         base_.loop.dist_torque_nm = 0.0f;
@@ -310,7 +317,7 @@ void GimbalCtrl::reset_pids(bool reset_roll)
     manual_.planner.reset(0.0f, 0.0f);
     manual_.ready = false;
     reset_vis_base_planner();
-    dual_.reaction_ff.reset();
+    dual_.algorithm.reset_reaction();
     base_.disturbance.reset(std::isfinite(base_.loop.speed_radps) ? base_.loop.speed_radps : 0.0f);
     yaw_.angle_pid.reset();
     yaw_.speed_pid.reset();
@@ -383,7 +390,7 @@ void GimbalCtrl::reset_control_outputs()
     base_.speed_lpf.clear();
     dual_.state = {};
     dual_.active_epoch = 0U;
-    dual_.reaction_ff.reset();
+    dual_.algorithm.reset_reaction();
     vision_.ref = {};
     manual_.planner.reset(0.0f, 0.0f);
     manual_.ready = false;

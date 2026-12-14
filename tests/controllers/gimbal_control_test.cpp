@@ -417,7 +417,7 @@ void check_base_lag_lifecycle()
     watch.lag.pole_hz = defaults.lag.pole_hz;
     std::cout << "PASS production BASE P+Lag selection, continuity, bounds, recovery and fault\n";
 }
-#if __has_include("../../shared/dual_yaw.hpp")
+#if __has_include("user/core/Alg/Omni/dual_yaw_algorithm.hpp")
 void check_relative_output_and_capture()
 {
     GimbalCtrl ctrl;
@@ -451,7 +451,7 @@ void check_relative_output_and_capture()
            "dual yaw experiment format header");
     expect(std::fabs(fields[10] - 0.15f) < 1e-5f && fields[14] == 0.0f,
            "relative angle does not belong to the captured encoder sample");
-    const auto crc = Sentry::DualYaw::telemetry_crc24(fields, count - 1U);
+    const auto crc = Sentry::DualYawTransport::telemetry_crc24(fields, count - 1U);
     expect(fields[count - 1U] == static_cast<float>(crc), "dual yaw experiment CRC");
     std::cout << "PASS dual yaw integrated relative validity and experiment sample\n";
 }
@@ -478,7 +478,7 @@ int main()
     expect(sentry_data.yaw_cmd.read().enable, "manual takeover disabled valid output");
 
     publish_inputs(453, 3, 1, true, true, false);
-#if __has_include("../../shared/dual_yaw.hpp")
+#if __has_include("user/core/Alg/Omni/dual_yaw_algorithm.hpp")
     update(ctrl, "nonfinite-yaw-motor-speed-blocked", 453, Mode::MANUAL);
     expect(!sentry_data.yaw_cmd.read().enable, "unverified relative speed allowed output");
 #else
@@ -525,7 +525,7 @@ int main()
     check_base_pid_witness();
     check_base_lag_algorithm();
     check_base_lag_lifecycle();
-#if __has_include("../../shared/dual_yaw.hpp")
+#if __has_include("user/core/Alg/Omni/dual_yaw_algorithm.hpp")
     check_relative_output_and_capture();
 #endif
 }

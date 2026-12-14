@@ -1,10 +1,11 @@
-#include "../shared/dual_yaw.hpp"
+#include "../shared/dual_yaw_transport.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <limits>
 
-using namespace Sentry::DualYaw;
+using namespace Sentry::DualYawTransport;
 
 int main()
 {
@@ -92,52 +93,7 @@ int main()
                             std::numeric_limits<float>::quiet_NaN());
     const std::array<std::uint8_t, 8> neutral_dm{0x7F, 0xFF, 0x7F, 0xF0, 0, 0, 7, 0xFF};
     assert(!dm.accepted && dm.pure_torque && dm.raw == 2047 && bus.sent.data == neutral_dm);
-    assert(outward_at_stop(2.0f, 0.5f, 0.5f) && outward_at_stop(-2.0f, -0.6f, 0.5f));
-    assert(!outward_at_stop(-2.0f, 0.5f, 0.5f) && !outward_at_stop(2.0f, 0.49f, 0.5f));
 
-    ReactionFeedforward reaction;
-    ReactionConfig config{};
-    assert(!reaction.update(config, current, previous, 1U, 7U, 0.001f, -2.0f, 2.0f, 0.001f).valid);
-    config = {true, true, 1U, 0.5f, 2.0f, 1.0f, 1.0f, 1, 2.0f, 1000.0f, 0U};
-    const auto estimate = reaction.update(config, current, previous, 1U, 7U, 0.001f, -0.2f, 2.0f, 0.001f);
-    assert(estimate.valid && estimate.small_estimate_nm == -1.0f && estimate.base_feedforward_nm == -0.2f);
-    auto inactive = config;
-    inactive.enabled = false;
-    const auto off = reaction.update(inactive, current, previous, 1U, 7U, 0.001f, -2.0f, 2.0f, 0.001f);
-    assert(off.valid && off.small_estimate_nm == estimate.small_estimate_nm && off.base_feedforward_nm == 0.0f);
-    assert(!reaction.update(config, failed, current, 4U, 7U, 0.001f, -2.0f, 2.0f, 0.001f).valid);
-
-    for (std::uint32_t delay = 0; delay <= 3; ++delay)
-    {
-        config.compared_delay_ms = delay;
-        previous = record_submission({}, 96U, 5U, 2000, true, true);
-        current = record_submission(previous, 99U, 5U, 2000, true, true);
-        for (std::uint32_t tick = 99U; tick < 112U; ++tick)
-        {
-            if (tick > 99U && tick % 3U == 0)
-            {
-                previous = current;
-                current = record_submission(previous, tick, 5U, 2000, true, true);
-            }
-            const auto output = reaction.update(config, current, previous, tick, 5U, 0.001f, -2.0f, 2.0f, 0.001f);
-            assert(output.valid && output.small_estimate_nm == 1.0f && output.base_feedforward_nm == 0.5f);
-        }
-    }
-    config.compared_delay_ms = 4U;
-    assert(!reaction.update(config, current, previous, 111U, 5U, 0.001f, -2.0f, 2.0f, 0.001f).valid);
-
-    constexpr float q = 0.3f;
-    const auto near = check_relative(q, 2.0f, 3.0f, 1.0f, 50U, 52U, 49U, 53U, 30U, 12U, 5.0f);
-    assert(near.state.valid && near.state.speed_radps == 2.0f);
-    assert(check_relative(q, -4.0f, 3.0f, 1.0f, 50U, 52U, 49U, 53U, 30U, 12U, 5.0f).fault ==
-           RelativeFault::speed_disagreement);
-    assert(check_relative(q, 2.0f, 3.0f, 1.0f, 50U, 52U, 35U, 53U, 30U, 12U, 5.0f).fault ==
-           RelativeFault::skew);
-    assert(check_relative(q, 2.0f, 3.0f, 1.0f, 50U, 52U, 15U, 53U, 30U, 12U, 5.0f).fault ==
-           RelativeFault::stale);
-    assert(check_relative(std::numeric_limits<float>::quiet_NaN(), 2.0f, 3.0f, 1.0f,
-                          50U, 52U, 49U, 53U, 30U, 12U, 5.0f).fault == RelativeFault::nonfinite);
-    assert(recenter_weight(0.5f, 0.5f, 1.5f) == 0.0f);
-    assert(recenter_weight(-1.0f, 0.5f, 1.5f) == 0.5f);
-    assert(recenter_weight(-1.5f, 0.5f, 1.5f) == 1.0f);
+    const float payload[]{22012.0f, 1.0f, -3.0f};
+    assert(telemetry_crc24(payload, 3U) == 0x397DD7U);
 }

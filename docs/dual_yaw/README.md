@@ -4,6 +4,8 @@
 
 ## 机械与坐标记录
 
+两套工程分别从本板 `user/core/Alg/Omni/dual_yaw_algorithm.hpp` 使用 `ALG::Omni::DualYawAlgorithm`。命令时效、报文、提交记录和遥测 CRC 归属 `shared/dual_yaw_transport.hpp`。封装前后验证见[算法归属和验证](ALGORITHM_ENCAPSULATION.md)。
+
 复制 [机械记录表](mechanical.csv) 为实际批次文件。按 Pitch 角、零件布置和线束走向为每个不同构型单独记录质量、轴线的垂直距离、Small 轴至合成质心的距离及其平面方向。多组件合成时可先测各组件质量和相对 Small 轴的二维位置，分别对 X、Y 加权求和再除以总质量。保留测量原始记录、单位及不确定度。
 
 | 项目 | 代码采用量 | 台架记录 |

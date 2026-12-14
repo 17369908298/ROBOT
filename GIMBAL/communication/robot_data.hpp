@@ -1,7 +1,7 @@
 #pragma once
 #include "main.h"
 #include "../../shared/sentry_fsm.hpp"
-#include "../../shared/dual_yaw.hpp"
+#include "../../shared/dual_yaw_transport.hpp"
 #include <cstdint>
 #include <cstddef>
 #include <cstring>
@@ -556,11 +556,11 @@ struct RobotState
     Snapshot<Sentry::MotorCommand> yaw_cmd;
     struct YawSubmissions
     {
-        Sentry::DualYaw::SubmittedCommand latest{};
-        Sentry::DualYaw::SubmittedCommand previous{};
+        Sentry::DualYawTransport::SubmittedCommand latest{};
+        Sentry::DualYawTransport::SubmittedCommand previous{};
     };
     Snapshot<YawSubmissions> yaw_submissions;
-    Snapshot<Sentry::DualYaw::SubmittedCommand> base_submission;
+    Snapshot<Sentry::DualYawTransport::SubmittedCommand> base_submission;
     Snapshot<Sentry::MotorFeedback> pitch_fb;
     Snapshot<Sentry::MotorCommand> pitch_cmd;
     Snapshot<Sentry::DMMotorStatus> pitch_status;

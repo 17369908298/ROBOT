@@ -1,4 +1,5 @@
 #pragma once
+#include "user/core/Alg/Omni/dual_yaw_algorithm.hpp"
 #include "user/core/Alg/Omni/dual_yaw_control.hpp"
 #include "user/core/Alg/Omni/fsm.hpp"
 #include "user/core/Alg/Omni/time_pid.hpp"
@@ -253,8 +254,8 @@ class GimbalCtrl
     struct Dual
     {
         ALG::Omni::DualYawDetail::TimeConstantAlphaCache alpha_cache{};
-        Sentry::DualYaw::ReactionFeedforward reaction_ff{};
-        Sentry::DualYaw::RelativeCheck relative{};
+        ALG::Omni::DualYawAlgorithm algorithm{};
+        ALG::Omni::DualYawAlgorithm::RelativeCheck relative{};
         std::uint32_t active_epoch = 0U;
         std::uint32_t last_epoch = 0U;
         mutable std::uint32_t telemetry_sequence = 0U;

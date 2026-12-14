@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 
+using ALG::Omni::DualYawAlgorithm;
 using OnmiGimbalDetail::clamp_by_abs_limit;
 using OnmiGimbalDetail::DT7_CH_LEFT_SCROLL;
 using OnmiGimbalDetail::DT7_CH_LEFT_X;
@@ -57,7 +58,7 @@ void GimbalCtrl::Update()
 
     updateFeedback(in);
     const auto &quality = cfg::gimbal.dual_yaw.coordination;
-    dual_.relative = Sentry::DualYaw::check_relative(
+    dual_.relative = DualYawAlgorithm::check_relative(
         std::isfinite(in.smallFb.output_angle_rad) ? encoder_rel_yaw_rad()
                                                  : std::numeric_limits<float>::quiet_NaN(),
         in.smallFb.output_speed_radps,
@@ -138,7 +139,7 @@ void GimbalCtrl::Update()
     if (mode_switched)
     {
         dual_.active_epoch = 0U;
-        dual_.reaction_ff.reset();
+        dual_.algorithm.reset_reaction();
     }
     const OnmiGimbalMode previous_mode = state_.fsm.previous_state();
     const OnmiGimbalMode current_mode = state_.fsm.state();
@@ -1469,7 +1470,7 @@ unsigned GimbalCtrl::GetTrackingVofaData(float *out) const
 
 unsigned GimbalCtrl::GetDualYawVofaData(float *out) const
 {
-    using Sentry::DualYaw::recent;
+    using Sentry::DualYawTransport::recent;
     const auto small_imu = sentry_data.main_imu.read();
     const auto base_imu = sentry_data.big_imu.read();
     const auto small_fb = sentry_data.yaw_fb.read();
@@ -1484,7 +1485,7 @@ unsigned GimbalCtrl::GetDualYawVofaData(float *out) const
     const auto small_radps = Sentry::Utils::deg_to_rad(small_imu.gyro_dps[2]);
     const auto base_radps = Sentry::Utils::deg_to_rad(base_imu.gyro_dps[cfg::gimbal.input.base_imu_yaw_axis]);
     const auto &quality = cfg::gimbal.dual_yaw.coordination;
-    const auto relative = Sentry::DualYaw::check_relative(
+    const auto relative = DualYawAlgorithm::check_relative(
         q_rad, small_fb.output_speed_radps, small_radps, base_radps, small_fb.timestamp, small_imu.timestamp,
         base_imu.timestamp, now_ms, quality.max_age_ms, quality.max_skew_ms, quality.max_speed_error_radps);
     const auto epoch = dual_.active_epoch;
@@ -1504,7 +1505,7 @@ unsigned GimbalCtrl::GetDualYawVofaData(float *out) const
     {
         return stamp == 0U ? -1.0f : float(std::min(now_ms - stamp, 65535U));
     };
-    const auto impulse = [now_ms](const Sentry::DualYaw::SubmittedCommand &command, bool valid)
+    const auto impulse = [now_ms](const Sentry::DualYawTransport::SubmittedCommand &command, bool valid)
     {
         const auto open_interval = valid ? std::int32_t(command.raw) *
                                           std::int32_t(now_ms - command.timestamp_ms) : 0;
@@ -1543,6 +1544,6 @@ unsigned GimbalCtrl::GetDualYawVofaData(float *out) const
     *out++ = float(cfg::gimbal.dual_yaw.reaction.calibration_verified && cfg::gimbal.dual_yaw.reaction.enabled);
     *out++ = age(base_tx.source_ms);
     *out++ = age(small_tx.source_ms);
-    *out = float(Sentry::DualYaw::telemetry_crc24(payload, kDualYawFields - 1U));
+    *out = float(Sentry::DualYawTransport::telemetry_crc24(payload, kDualYawFields - 1U));
     return kDualYawFields;
 }

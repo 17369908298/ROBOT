@@ -1,5 +1,7 @@
 # 双 Yaw V1.2 实施与验收
 
+当前算法归属和封装验证见[双 Yaw 算法归属与验证](dual_yaw/ALGORITHM_ENCAPSULATION.md)。下文保留 5912c5f 对应的 V1.2 首轮实现与验证记录。
+
 方案原件见 [2yaw.md](../2yaw.md)。运动球竞赛机器人使用两套云台固件。GIMBAL 的 Hero_gimbal 和 MC_02 的 tank_gimbal 均编译各自的云台应用和驱动。共享逻辑放在应用层。
 
 ## 工作树与基线

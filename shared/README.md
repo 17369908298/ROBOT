@@ -24,6 +24,7 @@
 | `sentry_fsm.hpp` | 公共状态类型和定义 | 直接包含标准类型头文件 |
 | `dt7_snapshot.hpp` | 数据快照辅助声明与实现 | 公共定义、工程局部类型及板级头文件 |
 | `uart_support.hpp` | 应用层适配辅助代码 | 所属工程的 HAL 封装接口 |
+| `dual_yaw_transport.hpp` | 双 Yaw 应用传输适配 | CAN/MIT 打包、提交结果与时效、实验遥测 CRC |
 
 文件表列出目录中的源码，具体 Target 受条件编译和头文件引用影响。头文件出现在目录中，不代表每个 Target 都展开其中的所有声明。
 

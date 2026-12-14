@@ -53,13 +53,13 @@ class BaseYawMotor : public BaseDriver
 {
 public:
     using BaseDriver::BaseDriver;
-    Sentry::DualYaw::MitSubmission submission{};
+    Sentry::DualYawTransport::MitSubmission submission{};
 
     void ctrl_Mit(std::uint8_t id, float position, float speed, float kp, float kd, float torque)
     {
         if (id != 1U)
             return;
-        submission = Sentry::DualYaw::submit_base<HAL::FDCAN::Frame>(
+        submission = Sentry::DualYawTransport::submit_base<HAL::FDCAN::Frame>(
             HAL::FDCAN::get_fdcan_bus_instance().get_device(fdcan_device_id_), send_idxs_[0], params_,
             BSP::Motor::DM::EncodeMitField, position, speed, kp, kd, torque);
     }
@@ -147,14 +147,14 @@ void Fdcan1Send(std::uint8_t slot)
     {
     case 0U:
     {
-        static Sentry::DualYaw::SubmittedCommand submission{};
+        static Sentry::DualYawTransport::SubmittedCommand submission{};
         const auto command = sentry_data.base_mit.read();
         base_motor.submission = {};
         const auto status = base_fsm.Update(command, 2, 3);
         const std::uint32_t submitted_ms = Sentry::Time::now_ms();
         const bool active = status.enabled && command.enable && base_motor.submission.pure_torque &&
                             Sentry::Time::fresh(command.timestamp, 50U);
-        submission = Sentry::DualYaw::record_submission(submission, submitted_ms, command.yaw_epoch,
+        submission = Sentry::DualYawTransport::record_submission(submission, submitted_ms, command.yaw_epoch,
                                                        base_motor.submission.raw, base_motor.submission.accepted,
                                                        active,
                                                        command.timestamp);
@@ -181,7 +181,7 @@ void Fdcan2Send(std::uint8_t slot)
         const auto yaw = sentry_data.yaw_cmd.read();
         const auto now_ms = [] { return Sentry::Time::now_ms(); };
         submissions.previous = submissions.latest;
-        submissions.latest = Sentry::DualYaw::submit_small<HAL::FDCAN::Frame>(
+        submissions.latest = Sentry::DualYawTransport::submit_small<HAL::FDCAN::Frame>(
             HAL::FDCAN::get_fdcan_bus_instance().get_fdcan2(), now_ms, submissions.previous,
             yaw.enable, yaw.current, yaw.yaw_epoch, yaw.yaw_timestamp_ms);
         sentry_data.yaw_submissions.publish(submissions);
