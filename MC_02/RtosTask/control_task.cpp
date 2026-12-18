@@ -10,8 +10,14 @@
 #include <cstring>
 #include <type_traits>
 
-GimbalCtrl gimbal;
-ShooterCtrl shooter;
+#if defined(__ARMCC_VERSION) || defined(__GNUC__)
+#define MC02_DTCM_FAST __attribute__((section(".dtcm_fast"), aligned(4)))
+#else
+#define MC02_DTCM_FAST alignas(4)
+#endif
+
+MC02_DTCM_FAST GimbalCtrl gimbal;
+MC02_DTCM_FAST ShooterCtrl shooter;
 Sentry::Snapshot<App::Onmi::GimbalMotionStatus> App::Onmi::gimbalMotionStatus;
 Sentry::Snapshot<App::Onmi::VisionTrackingStatus> App::Onmi::visionTrackingStatus;
 
@@ -91,6 +97,8 @@ extern "C" void control_task(void *)
     shooter.Init();
     TickType_t tick = xTaskGetTickCount();
     uint32_t vofa_tick = 0;
+    uint32_t last_can_loop_count = rtos_perf_can_send.loop_count;
+    uint32_t last_can_alive_ms = HAL_GetTick();
     RtosPerf::TaskScopeTimer perf_timer(rtos_perf_control, 1000U);
     for (;;)
     {
@@ -103,6 +111,19 @@ extern "C" void control_task(void *)
         RtosPerf::RecordControlPublishCycles(RtosPerf::NowCycles());
         can_send_notify();
         publish_vofa_snapshot(now, vofa_tick);
+
+        // 双任务联合心跳喂狗：仅当 ControlTask 正常推进且 CAN_Send_Task 30 ms 内存活才喂狗。
+        const uint32_t can_loops = rtos_perf_can_send.loop_count;
+        if (can_loops != last_can_loop_count)
+        {
+            last_can_loop_count = can_loops;
+            last_can_alive_ms = now;
+        }
+        if ((now - last_can_alive_ms) <= 30U)
+            mc02_iwdg_refresh();
+        else
+            ++rtos_perf_system.iwdg_skip_can_stall_count;
+
         perf_timer.end(start_cycles);
 
         // 任务偶发超期时跳过追赶，确保阻塞让出 CPU，避免饿死 CAN_Send_Task。

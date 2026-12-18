@@ -59,7 +59,7 @@ void SystemClock_Config(void);
 void PeriphCommonClock_Config(void);
 void MX_FREERTOS_Init(void);
 /* USER CODE BEGIN PFP */
-
+extern void mc02_iwdg_init(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -124,6 +124,9 @@ int main(void)
 
   /* Init scheduler (native FreeRTOS, enabling CLZ O(1) task selection) */
   MX_FREERTOS_Init();
+
+  /* 在全部外设和任务创建完毕后启动 IWDG1 (~150 ms, 含调试冻结)，由 ControlTask+CAN_Send_Task 双心跳喂狗。 */
+  mc02_iwdg_init();
 
   /* Start scheduler */
   vTaskStartScheduler();

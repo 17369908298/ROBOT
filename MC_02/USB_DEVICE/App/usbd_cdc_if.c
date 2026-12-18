@@ -89,9 +89,15 @@
 /* Create buffer for reception and transmission           */
 /* It's up to user to redefine and/or remove those define */
 /** Received data over USB are stored in this buffer      */
+#if defined(__ARMCC_VERSION) || defined(__GNUC__)
+__attribute__((section(".dma_buffer"), aligned(4)))
+#endif
 uint8_t UserRxBufferHS[APP_RX_DATA_SIZE];
 
 /** Data to send over USB CDC are stored in this buffer   */
+#if defined(__ARMCC_VERSION) || defined(__GNUC__)
+__attribute__((section(".dma_buffer"), aligned(4)))
+#endif
 uint8_t UserTxBufferHS[APP_TX_DATA_SIZE];
 
 /* USER CODE BEGIN PRIVATE_VARIABLES */

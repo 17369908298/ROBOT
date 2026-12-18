@@ -237,3 +237,36 @@ extern "C" void perf_monitor_task(void *)
         vTaskDelayUntil(&tick, pdMS_TO_TICKS(200));
     }
 }
+
+extern "C" void mc02_iwdg_init(void)
+{
+    // 调试断点暂停 CPU 时自动冻结 IWDG1，避免 J-Link/SWD 调试误触发复位。
+    __HAL_DBGMCU_FREEZE_IWDG1();
+
+    const std::uint32_t rsr = RCC->RSR;
+    rtos_perf_system.last_reset_flags = rsr;
+    rtos_perf_system.iwdg_reset_detected = (rsr & RCC_RSR_IWDG1RSTF) != 0U;
+    RCC->RSR |= RCC_RSR_RMVF;
+
+    // IWDG1 (32 kHz LSI / 16 = 2 kHz, RLR = 300 => ~150 ms 标称超时)。
+    IWDG1->KR = 0x0000CCCCU;
+    IWDG1->KR = 0x00005555U;
+    IWDG1->PR = 2U;
+    IWDG1->RLR = 300U;
+    const std::uint32_t start = HAL_GetTick();
+    while ((IWDG1->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0U)
+    {
+        if (HAL_GetTick() - start >= 50U)
+            break;
+    }
+    IWDG1->KR = 0x0000AAAAU;
+    rtos_perf_system.iwdg_enabled = true;
+}
+
+extern "C" void mc02_iwdg_refresh(void)
+{
+    if (!rtos_perf_system.iwdg_enabled)
+        return;
+    IWDG1->KR = 0x0000AAAAU;
+    ++rtos_perf_system.iwdg_refresh_count;
+}

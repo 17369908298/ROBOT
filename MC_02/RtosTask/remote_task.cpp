@@ -27,9 +27,15 @@ namespace
 constexpr std::uint16_t kImuRingSize = 256U;
 static_assert((kImuRingSize & (kImuRingSize - 1U)) == 0U, "IMU ring size must be power of two");
 
-uint8_t rx_dt7[256]{};
-alignas(4) uint8_t rx_main_imu[kImuRingSize]{};
-alignas(4) uint8_t rx_base_imu[kImuRingSize]{};
+#if defined(__ARMCC_VERSION) || defined(__GNUC__)
+#define MC02_DMA_BUFFER __attribute__((section(".dma_buffer"), aligned(4)))
+#else
+#define MC02_DMA_BUFFER alignas(4)
+#endif
+
+MC02_DMA_BUFFER uint8_t rx_dt7[256]{};
+MC02_DMA_BUFFER uint8_t rx_main_imu[kImuRingSize]{};
+MC02_DMA_BUFFER uint8_t rx_base_imu[kImuRingSize]{};
 
 struct CircularImuPort
 {

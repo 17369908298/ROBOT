@@ -15,6 +15,8 @@ void rtos_perf_init(void);
 void rtos_perf_register_tasks(void *control_handle, void *can_send_handle, void *host_comm_handle,
                               void *board_link_handle, void *vofa_handle);
 void perf_monitor_task(void *argument);
+void mc02_iwdg_init(void);
+void mc02_iwdg_refresh(void);
 
 #ifdef __cplusplus
 }
@@ -80,7 +82,12 @@ struct SystemPerfStats
     std::uint32_t free_heap_bytes{};
     std::uint32_t min_ever_free_heap_bytes{};
     std::uint32_t cpu_mhz{};
+    std::uint32_t last_reset_flags{};
+    std::uint32_t iwdg_refresh_count{};
+    std::uint32_t iwdg_skip_can_stall_count{};
     bool dwt_enabled{};
+    bool iwdg_enabled{};
+    bool iwdg_reset_detected{};
 };
 
 struct TaskScopeTimer
