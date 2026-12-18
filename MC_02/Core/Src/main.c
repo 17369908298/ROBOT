@@ -117,7 +117,8 @@ int main(void)
   MX_TIM12_Init();
   MX_SPI6_Init();
   /* USER CODE BEGIN 2 */
-
+  /* 在调度器启动前完成 USB 设备初始化，避免 Remote_Task 启动期竞态及 defaultTask 空转。 */
+  MX_USB_DEVICE_Init();
   /* USER CODE END 2 */
 
   /* Init scheduler */

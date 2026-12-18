@@ -11,6 +11,7 @@
 #include "../../shared/dt7_snapshot.hpp"
 #include "BSP/IMU/HI12_imu.hpp"
 #include "communication/host_communication.hpp"
+#include "RtosTask/rtos_perf.hpp"
 
 BSP::REMOTE_CONTROL::RemoteController remote(300);
 BSP::IMU::HI12_float imu, base_imu;
@@ -147,14 +148,19 @@ extern "C" void remote_task(void *)
         StartRx(bus.get_device(port.id), port);
     }
     // The bus is initialized before the board task starts and before it enables its RX DMA.
+    TaskHandle_t board_handle = nullptr;
     const auto created =
-        xTaskCreate(BoardTask, "BoardLink", 512, &bus.get_uart1(), uxTaskPriorityGet(nullptr), nullptr);
+        xTaskCreate(BoardTask, "BoardLink", 512, &bus.get_uart1(), uxTaskPriorityGet(nullptr), &board_handle);
     configASSERT(created == pdPASS);
+    RtosPerf::RegisterBoardLinkHandle(board_handle);
     TickType_t tick = xTaskGetTickCount();
+    RtosPerf::TaskScopeTimer perf_timer(rtos_perf_host_comm, 2000U);
     // USB 仍由原 2 ms 任务处理，板间 UART 由 BoardLink 任务调度。
     for (;;)
     {
+        const std::uint32_t start_cycles = perf_timer.begin();
         Communication::HostUpdate();
+        perf_timer.end(start_cycles);
         vTaskDelayUntil(&tick, pdMS_TO_TICKS(2));
     }
 }

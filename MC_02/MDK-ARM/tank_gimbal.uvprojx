@@ -1045,6 +1045,16 @@
               <FilePath>../RtosTask/robot_config.hpp</FilePath>
             </File>
             <File>
+              <FileName>rtos_perf.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../RtosTask/rtos_perf.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>rtos_perf.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>../RtosTask/rtos_perf.hpp</FilePath>
+            </File>
+            <File>
               <FileName>shooter_config.hpp</FileName>
               <FileType>5</FileType>
               <FilePath>../RtosTask/shooter_config.hpp</FilePath>

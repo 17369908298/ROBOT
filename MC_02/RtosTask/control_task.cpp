@@ -3,6 +3,7 @@
 #include "task.h"
 #include "gimbal_control.hpp"
 #include "shooter_control.hpp"
+#include "RtosTask/rtos_perf.hpp"
 #include "HAL/LOGGER/SEGGER/RTT/SEGGER_RTT.h"
 #include <cstring>
 
@@ -74,12 +75,16 @@ extern "C" void control_task(void *)
     shooter.Init();
     TickType_t tick = xTaskGetTickCount();
     uint32_t vofa_tick = 0;
+    RtosPerf::TaskScopeTimer perf_timer(rtos_perf_control, 1000U);
     for (;;)
     {
+        const std::uint32_t start_cycles = perf_timer.begin();
         const uint32_t now = HAL_GetTick();
         gimbal.Update();
         shooter.Update();
+        RtosPerf::RecordControlPublishCycles(RtosPerf::NowCycles());
         update_vofa(now, vofa_tick);
+        perf_timer.end(start_cycles);
         vTaskDelayUntil(&tick, pdMS_TO_TICKS(1));
     }
 }

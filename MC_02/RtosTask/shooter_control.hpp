@@ -129,6 +129,8 @@ class ShooterCtrl
     bool update_dial_recovery(const Sentry::MotorFeedback &dial, float dial_current_cmd,
                               bool motion_requested, std::uint32_t now_ms);
     void publish_dial_override(std::int16_t current, bool enable, bool reinitialize = false);
+    void publish_dial_command(const Sentry::MotorFeedback &dial, std::int16_t normal_current,
+                              bool normal_enable);
     ALG::Omni::ShooterHeatLimiter::Result update_heat_control(
         bool run_friction, float requested_fire_rate_hz, const Sentry::MotorFeedback &fric_left,
         const Sentry::MotorFeedback &fric_right, const Sentry::RefereeData &referee,
@@ -144,7 +146,8 @@ class ShooterCtrl
                          const Sentry::MotorFeedback &dial);
     void publish_stop(const Sentry::MotorFeedback &fric_left,
                       const Sentry::MotorFeedback &fric_right,
-                      const Sentry::MotorFeedback &fric_third);
-    void publish_zero_control();
+                      const Sentry::MotorFeedback &fric_third,
+                      const Sentry::MotorFeedback &dial);
+    void publish_zero_control(const Sentry::MotorFeedback &dial);
     void reset_pids();
 };

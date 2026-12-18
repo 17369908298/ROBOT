@@ -123,9 +123,8 @@ template <class Motor> class Class_Motor_Recovery_FSM
 
                     if (dm_fb_.error_code > 1)
                     {
-
+                        // 每轮最多发送一帧：先清错，下一轮错误码归 1 后再发送失能帧。
                         clear_error();
-                        disable();
                     }
                     else if (dm_fb_.error_code == 1)
                     {
@@ -215,6 +214,9 @@ template <class Motor> class Class_Motor_Recovery_FSM
             break;
 
         case DMMotorState::WAITING_ENABLE:
+            // 保留枚举兼容；若意外进入则直接退回清错流程。
+            switch_dm_state(DMMotorState::CLEARING_ERROR);
+            request_clear_error(now);
             break;
 
         case DMMotorState::ENABLED:
@@ -256,9 +258,15 @@ template <class Motor> class Class_Motor_Recovery_FSM
         const auto now = now_ms();
         sent_ = false;
         enable_requested_ = command.enable && Sentry::Time::fresh(command.timestamp, 50);
-        last_fb_time_ = motor_.getFeedbackTick(1);
-        has_received_fb_ = motor_.hasFeedback(1);
-        dm_fb_.error_code = motor_.getError(1);
+        {
+            // 原子采样被 FDCAN RX ISR 并发更新的反馈三字段，避免跨上下文撕裂。
+            const auto mask = __get_PRIMASK();
+            __disable_irq();
+            last_fb_time_ = motor_.getFeedbackTick(1);
+            has_received_fb_ = motor_.hasFeedback(1);
+            dm_fb_.error_code = motor_.getError(1);
+            __set_PRIMASK(mask);
+        }
         if (command.reinitialize && dm_state_ == DMMotorState::ENABLED)
         {
             disable();

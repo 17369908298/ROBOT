@@ -2,6 +2,7 @@
 #include "robot_data.hpp"
 #include "wire_protocol.hpp"
 #include "RtosTask/robot_config.hpp"
+#include "RtosTask/rtos_perf.hpp"
 #include "usbd_cdc_if.h"
 #include "user/core/Alg/Omni/control_math.hpp"
 #include <cstring>
@@ -125,8 +126,10 @@ void Consume()
                 r.pitch_angle_rad = ReadFloat(frame + 15);
                 r.pitch_speed_radps = ReadFloat(frame + 19);
                 r.pitch_accel_radps2 = ReadFloat(frame + 23);
-                r.timestamp = HAL_GetTick();
+                const auto tick = HAL_GetTick();
+                r.timestamp = tick != 0U ? tick : UINT32_MAX;
                 sentry_data.vision.publish(r);
+                RtosPerf::RecordVisionPublished(RtosPerf::NowCycles());
                 memcpy(&host_downlink_watch.vision, frame, sizeof(host_downlink_watch.vision));
                 ++host_downlink_watch.rx_frames[2];
                 host_downlink_watch.rx_timestamp_ms[2] = r.timestamp;
@@ -270,6 +273,8 @@ void HostReceiveFromISR(const uint8_t *bytes, uint32_t size)
 {
     if (session_reset)
         return;
+    if (size != 0U)
+        RtosPerf::RecordUsbRxCycles(RtosPerf::NowCycles());
     // 中断仅搬运字节；协议解析留在线程上下文执行。
     for (uint32_t i = 0; i < size; ++i)
     {

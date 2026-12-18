@@ -48,7 +48,6 @@ void ShooterCtrl::Update()
         remote_connected(in.remote) && ((left_online && !friction_wheel_stopped(in.left)) ||
                                         (right_online && !friction_wheel_stopped(in.right)) ||
                                         (third_online && !friction_wheel_stopped(in.third)));
-    const bool output_gate = remote_allows_output(in.remote) || friction_brake_needed;
 
     const OnmiShooterMode next_mode =
         remote_allows_output(in.remote) ? select_mode(in.remote) : OnmiShooterMode::STOP;
@@ -73,11 +72,11 @@ void ShooterCtrl::Update()
         heat_result_ = update_heat_control(false, 0.0f, in.left, in.right, in.referee, in.nowMs);
         if (friction_brake_needed)
         {
-            publish_stop(in.left, in.right, in.third);
+            publish_stop(in.left, in.right, in.third, in.dial);
         }
         else
         {
-            publish_zero_control();
+            publish_zero_control(in.dial);
         }
 
         return;
@@ -106,11 +105,11 @@ void ShooterCtrl::Update()
         heat_result_ = update_heat_control(false, 0.0f, in.left, in.right, in.referee, in.nowMs);
         if (friction_brake_needed)
         {
-            publish_stop(in.left, in.right, in.third);
+            publish_stop(in.left, in.right, in.third, in.dial);
         }
         else
         {
-            publish_zero_control();
+            publish_zero_control(in.dial);
         }
 
         return;
@@ -239,33 +238,10 @@ void ShooterCtrl::publish_control(bool enable, bool enable_dial, bool brake_dial
     sentry_data.fric_right_cmd.publish(Sentry::MotorCommand{right_output, right_enable});
     sentry_data.fric_third_cmd.publish(Sentry::MotorCommand{third_output, third_enable});
 
-    if (dial_recovery_state_ == OnmiDialRecoveryState::REVERSE)
-    {
-        publish_dial_override(static_cast<std::int16_t>(dial_normal_direction_ *
-                                                        ShooterRuntime::shooter.dial.recovery.reverse_current_raw),
-                              true);
-    }
-    else if (dial_recovery_state_ == OnmiDialRecoveryState::REINIT)
-    {
-        publish_dial_override(0, false, true);
-        dial_recovery_state_ = OnmiDialRecoveryState::WAIT_FEEDBACK;
-        dial_recovery_state_since_ms_ = Sentry::Time::now_ms();
-        dial_last_fb_ms_ = dial.timestamp;
-    }
-    else if (dial_recovery_state_ == OnmiDialRecoveryState::SETTLE ||
-             dial_recovery_state_ == OnmiDialRecoveryState::WAIT_FEEDBACK ||
-             dial_recovery_state_ == OnmiDialRecoveryState::BACKOFF)
-    {
-        publish_dial_override(0, false);
-    }
-    else
-    {
-        const auto dial_output =
-            enable_dial ? clamp_dial_current(dial_current) : static_cast<std::int16_t>(0);
-        const bool dial_enable = enable && enable_dial;
-
-        sentry_data.dial_cmd.publish(Sentry::MotorCommand{dial_output, dial_enable});
-    }
+    const auto dial_output =
+        enable_dial ? clamp_dial_current(dial_current) : static_cast<std::int16_t>(0);
+    const bool dial_enable = enable && enable_dial;
+    publish_dial_command(dial, dial_output, dial_enable);
 }
 
 void ShooterCtrl::Stop()
@@ -281,7 +257,7 @@ void ShooterCtrl::Stop()
     dial_stall_since_ms_ = 0U;
     dial_stall_start_angle_deg_ = 0.0f;
     dial_recovery_retry_count_ = 0U;
-    publish_zero_control();
+    publish_zero_control(sentry_data.dial_fb.read());
 }
 
 bool ShooterCtrl::is_finite(float value)
@@ -560,8 +536,36 @@ void ShooterCtrl::sync_dial_ref(float dial_angle_deg)
 
 void ShooterCtrl::publish_dial_override(std::int16_t current, bool enable, bool reinitialize)
 {
-
     sentry_data.dial_cmd.publish(Sentry::MotorCommand{current, enable, reinitialize});
+}
+
+void ShooterCtrl::publish_dial_command(const Sentry::MotorFeedback &dial,
+                                       std::int16_t normal_current, bool normal_enable)
+{
+    if (dial_recovery_state_ == OnmiDialRecoveryState::REVERSE)
+    {
+        publish_dial_override(
+            static_cast<std::int16_t>(dial_normal_direction_ *
+                                      ShooterRuntime::shooter.dial.recovery.reverse_current_raw),
+            true);
+    }
+    else if (dial_recovery_state_ == OnmiDialRecoveryState::REINIT)
+    {
+        publish_dial_override(0, false, true);
+        dial_recovery_state_ = OnmiDialRecoveryState::WAIT_FEEDBACK;
+        dial_recovery_state_since_ms_ = Sentry::Time::now_ms();
+        dial_last_fb_ms_ = dial.timestamp;
+    }
+    else if (dial_recovery_state_ == OnmiDialRecoveryState::SETTLE ||
+             dial_recovery_state_ == OnmiDialRecoveryState::WAIT_FEEDBACK ||
+             dial_recovery_state_ == OnmiDialRecoveryState::BACKOFF)
+    {
+        publish_dial_override(0, false);
+    }
+    else
+    {
+        sentry_data.dial_cmd.publish(Sentry::MotorCommand{normal_current, normal_enable});
+    }
 }
 
 bool ShooterCtrl::update_dial_recovery(const Sentry::MotorFeedback &dial, float,
@@ -673,7 +677,8 @@ bool ShooterCtrl::update_dial_recovery(const Sentry::MotorFeedback &dial, float,
 
 void ShooterCtrl::publish_stop(const Sentry::MotorFeedback &fric_left,
                                const Sentry::MotorFeedback &fric_right,
-                               const Sentry::MotorFeedback &fric_third)
+                               const Sentry::MotorFeedback &fric_third,
+                               const Sentry::MotorFeedback &dial)
 {
     const bool left_brake = fb_online(fric_left) && !friction_wheel_stopped(fric_left);
     const bool right_brake = fb_online(fric_right) && !friction_wheel_stopped(fric_right);
@@ -703,47 +708,17 @@ void ShooterCtrl::publish_stop(const Sentry::MotorFeedback &fric_left,
     sentry_data.fric_left_cmd.publish(Sentry::MotorCommand{left_output, left_brake});
     sentry_data.fric_right_cmd.publish(Sentry::MotorCommand{right_output, right_brake});
     sentry_data.fric_third_cmd.publish(Sentry::MotorCommand{third_output, third_brake});
-    if (dial_recovery_state_ == OnmiDialRecoveryState::REVERSE)
-    {
-        publish_dial_override(static_cast<std::int16_t>(dial_normal_direction_ *
-                                                        ShooterRuntime::shooter.dial.recovery.reverse_current_raw),
-                              true);
-    }
-    else if (dial_recovery_state_ == OnmiDialRecoveryState::REINIT)
-    {
-        publish_dial_override(0, false, true);
-        dial_recovery_state_ = OnmiDialRecoveryState::WAIT_FEEDBACK;
-        dial_recovery_state_since_ms_ = Sentry::Time::now_ms();
-    }
-    else
-    {
-        publish_dial_override(0, false);
-    }
+    publish_dial_command(dial, 0, false);
 }
 
-void ShooterCtrl::publish_zero_control()
+void ShooterCtrl::publish_zero_control(const Sentry::MotorFeedback &dial)
 {
     reset_pids();
 
     sentry_data.fric_left_cmd.publish(Sentry::MotorCommand{0, false});
     sentry_data.fric_right_cmd.publish(Sentry::MotorCommand{0, false});
     sentry_data.fric_third_cmd.publish(Sentry::MotorCommand{0, false});
-    if (dial_recovery_state_ == OnmiDialRecoveryState::REVERSE)
-    {
-        publish_dial_override(static_cast<std::int16_t>(dial_normal_direction_ *
-                                                        ShooterRuntime::shooter.dial.recovery.reverse_current_raw),
-                              true);
-    }
-    else if (dial_recovery_state_ == OnmiDialRecoveryState::REINIT)
-    {
-        publish_dial_override(0, false, true);
-        dial_recovery_state_ = OnmiDialRecoveryState::WAIT_FEEDBACK;
-        dial_recovery_state_since_ms_ = Sentry::Time::now_ms();
-    }
-    else
-    {
-        publish_dial_override(0, false);
-    }
+    publish_dial_command(dial, 0, false);
 }
 
 void ShooterCtrl::reset_pids()

@@ -28,6 +28,7 @@
 #include "can_send_task.hpp"
 #include "control_task.hpp"
 #include "remote_task.hpp"
+#include "rtos_perf.hpp"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -74,7 +75,7 @@ void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
   */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
-
+  rtos_perf_init();
   /* USER CODE END Init */
 
   /* USER CODE BEGIN RTOS_MUTEX */
@@ -94,13 +95,17 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
-  /* creation of defaultTask */
-  defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+  /* USB 已提前至 main() 调度前初始化，不再创建每 1 ms 空转的 defaultTask。 */
 
   /* USER CODE BEGIN RTOS_THREADS */
-  configASSERT(xTaskCreate(control_task, "ControlTask", 1024, NULL, osPriorityAboveNormal + 2, NULL) == pdPASS);
-  configASSERT(xTaskCreate(can_send_task, "CAN_Send_Task", 2048, NULL, osPriorityAboveNormal + 1, NULL) == pdPASS);
-  configASSERT(xTaskCreate(remote_task, "Remote_Task", 1024, NULL, osPriorityAboveNormal, NULL) == pdPASS);
+  TaskHandle_t control_handle = NULL;
+  TaskHandle_t can_send_handle = NULL;
+  TaskHandle_t remote_handle = NULL;
+  configASSERT(xTaskCreate(control_task, "ControlTask", 1024, NULL, osPriorityAboveNormal + 2, &control_handle) == pdPASS);
+  configASSERT(xTaskCreate(can_send_task, "CAN_Send_Task", 2048, NULL, osPriorityAboveNormal + 1, &can_send_handle) == pdPASS);
+  configASSERT(xTaskCreate(remote_task, "Remote_Task", 1024, NULL, osPriorityAboveNormal, &remote_handle) == pdPASS);
+  configASSERT(xTaskCreate(perf_monitor_task, "PerfMonitor", 256, NULL, osPriorityLow, NULL) == pdPASS);
+  rtos_perf_register_tasks(control_handle, can_send_handle, remote_handle, NULL, NULL);
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
 
