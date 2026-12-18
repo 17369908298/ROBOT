@@ -22,6 +22,7 @@
 *.lin
 *.orc
 *.sct
+!MC_02/MDK-ARM/tank_gimbal.sct
 !yaw_id/app/yaw_id.sct
 *.sfd
 *.bkp
