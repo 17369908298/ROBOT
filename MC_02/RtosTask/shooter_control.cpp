@@ -233,10 +233,11 @@ void ShooterCtrl::publish_control(bool enable, bool enable_dial, bool brake_dial
     const auto left_output = clamp_fric_current(left_current);
     const auto right_output = clamp_fric_current(right_current);
     const auto third_output = clamp_fric_current(third_current);
+    const std::uint32_t now = Sentry::Time::now_ms();
 
-    sentry_data.fric_left_cmd.publish(Sentry::MotorCommand{left_output, left_enable});
-    sentry_data.fric_right_cmd.publish(Sentry::MotorCommand{right_output, right_enable});
-    sentry_data.fric_third_cmd.publish(Sentry::MotorCommand{third_output, third_enable});
+    sentry_data.fric_left_cmd.publish(Sentry::MotorCommand::make(left_output, left_enable, now));
+    sentry_data.fric_right_cmd.publish(Sentry::MotorCommand::make(right_output, right_enable, now));
+    sentry_data.fric_third_cmd.publish(Sentry::MotorCommand::make(third_output, third_enable, now));
 
     const auto dial_output =
         enable_dial ? clamp_dial_current(dial_current) : static_cast<std::int16_t>(0);
@@ -536,7 +537,8 @@ void ShooterCtrl::sync_dial_ref(float dial_angle_deg)
 
 void ShooterCtrl::publish_dial_override(std::int16_t current, bool enable, bool reinitialize)
 {
-    sentry_data.dial_cmd.publish(Sentry::MotorCommand{current, enable, reinitialize});
+    sentry_data.dial_cmd.publish(
+        Sentry::MotorCommand::make(current, enable, Sentry::Time::now_ms(), reinitialize));
 }
 
 void ShooterCtrl::publish_dial_command(const Sentry::MotorFeedback &dial,
@@ -564,7 +566,8 @@ void ShooterCtrl::publish_dial_command(const Sentry::MotorFeedback &dial,
     }
     else
     {
-        sentry_data.dial_cmd.publish(Sentry::MotorCommand{normal_current, normal_enable});
+        sentry_data.dial_cmd.publish(
+            Sentry::MotorCommand::make(normal_current, normal_enable, Sentry::Time::now_ms()));
     }
 }
 
@@ -704,20 +707,22 @@ void ShooterCtrl::publish_stop(const Sentry::MotorFeedback &fric_left,
     const auto left_output = clamp_fric_current(left_current);
     const auto right_output = clamp_fric_current(right_current);
     const auto third_output = clamp_fric_current(third_current);
+    const std::uint32_t now = Sentry::Time::now_ms();
 
-    sentry_data.fric_left_cmd.publish(Sentry::MotorCommand{left_output, left_brake});
-    sentry_data.fric_right_cmd.publish(Sentry::MotorCommand{right_output, right_brake});
-    sentry_data.fric_third_cmd.publish(Sentry::MotorCommand{third_output, third_brake});
+    sentry_data.fric_left_cmd.publish(Sentry::MotorCommand::make(left_output, left_brake, now));
+    sentry_data.fric_right_cmd.publish(Sentry::MotorCommand::make(right_output, right_brake, now));
+    sentry_data.fric_third_cmd.publish(Sentry::MotorCommand::make(third_output, third_brake, now));
     publish_dial_command(dial, 0, false);
 }
 
 void ShooterCtrl::publish_zero_control(const Sentry::MotorFeedback &dial)
 {
     reset_pids();
+    const std::uint32_t now = Sentry::Time::now_ms();
 
-    sentry_data.fric_left_cmd.publish(Sentry::MotorCommand{0, false});
-    sentry_data.fric_right_cmd.publish(Sentry::MotorCommand{0, false});
-    sentry_data.fric_third_cmd.publish(Sentry::MotorCommand{0, false});
+    sentry_data.fric_left_cmd.publish(Sentry::MotorCommand::make(0, false, now));
+    sentry_data.fric_right_cmd.publish(Sentry::MotorCommand::make(0, false, now));
+    sentry_data.fric_third_cmd.publish(Sentry::MotorCommand::make(0, false, now));
     publish_dial_command(dial, 0, false);
 }
 

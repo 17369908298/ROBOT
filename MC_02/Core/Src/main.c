@@ -18,7 +18,8 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "cmsis_os.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "dma.h"
 #include "fdcan.h"
 #include "spi.h"
@@ -121,12 +122,11 @@ int main(void)
   MX_USB_DEVICE_Init();
   /* USER CODE END 2 */
 
-  /* Init scheduler */
-  osKernelInitialize();  /* Call init function for freertos objects (in cmsis_os2.c) */
+  /* Init scheduler (native FreeRTOS, enabling CLZ O(1) task selection) */
   MX_FREERTOS_Init();
 
   /* Start scheduler */
-  osKernelStart();
+  vTaskStartScheduler();
 
   /* We should never get here as control is now taken by the scheduler */
 

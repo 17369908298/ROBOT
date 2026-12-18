@@ -3,6 +3,7 @@
 #include "task.h"
 #include "gimbal_control.hpp"
 #include "shooter_control.hpp"
+#include "can_send_task.hpp"
 #include "RtosTask/rtos_perf.hpp"
 #include "HAL/LOGGER/SEGGER/RTT/SEGGER_RTT.h"
 #include <cstring>
@@ -83,8 +84,17 @@ extern "C" void control_task(void *)
         gimbal.Update();
         shooter.Update();
         RtosPerf::RecordControlPublishCycles(RtosPerf::NowCycles());
+        can_send_notify();
         update_vofa(now, vofa_tick);
         perf_timer.end(start_cycles);
+
+        // 任务偶发超期时跳过追赶，确保阻塞让出 CPU，避免饿死 CAN_Send_Task。
+        const TickType_t now_tick = xTaskGetTickCount();
+        if (static_cast<TickType_t>(now_tick - tick) >= pdMS_TO_TICKS(1))
+        {
+            ++rtos_perf_control.missed_deadline_count;
+            tick = now_tick;
+        }
         vTaskDelayUntil(&tick, pdMS_TO_TICKS(1));
     }
 }

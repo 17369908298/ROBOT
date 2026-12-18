@@ -100,6 +100,18 @@ struct MotorCommand
     int16_t current = 0;
     bool enable = true;
     bool reinitialize = false;
+    uint32_t timestamp = 0;
+
+    static MotorCommand make(int16_t cmd_current, bool cmd_enable, uint32_t now_ms,
+                             bool cmd_reinitialize = false)
+    {
+        MotorCommand cmd{};
+        cmd.current = cmd_current;
+        cmd.enable = cmd_enable;
+        cmd.reinitialize = cmd_reinitialize;
+        cmd.timestamp = now_ms != 0U ? now_ms : UINT32_MAX;
+        return cmd;
+    }
 };
 /** @brief DM 电机 MIT 命令；角度用 rad、速度用 rad/s、转矩用 N*m。 */
 struct DMMITCommand

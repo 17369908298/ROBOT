@@ -1255,7 +1255,7 @@ void GimbalCtrl::publish_control(bool enable)
 
     const std::int16_t yaw_final_command = enable ? yaw_.loop.cmd_raw : 0;
     {
-        sentry_data.yaw_cmd.publish(Sentry::MotorCommand{yaw_final_command, enable});
+        sentry_data.yaw_cmd.publish(Sentry::MotorCommand::make(yaw_final_command, enable, now));
     }
 
     const float applied_yaw_torque_nm =
@@ -1263,10 +1263,10 @@ void GimbalCtrl::publish_control(bool enable)
     yaw_.auto_ctrl.set_applied_torque_nm(
         (state_.fsm.state() == OnmiGimbalMode::VISION || false) ? applied_yaw_torque_nm : 0.0f);
     {
-        sentry_data.pitch_cmd.publish(Sentry::MotorCommand{0, enable});
+        sentry_data.pitch_cmd.publish(Sentry::MotorCommand::make(0, enable, now));
     }
     {
-        sentry_data.roll_cmd.publish(Sentry::MotorCommand{0, enable});
+        sentry_data.roll_cmd.publish(Sentry::MotorCommand::make(0, enable, now));
     }
 
     const float gate_speed = tf_dm_control ? base_.motor.speed_radps : base_.loop.speed_radps;

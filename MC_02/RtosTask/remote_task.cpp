@@ -148,9 +148,12 @@ extern "C" void remote_task(void *)
         StartRx(bus.get_device(port.id), port);
     }
     // The bus is initialized before the board task starts and before it enables its RX DMA.
+    // BoardLink 优先级严格低于 HostCommTask，消除同优先级时间片竞争。
     TaskHandle_t board_handle = nullptr;
+    const UBaseType_t host_prio = uxTaskPriorityGet(nullptr);
+    const UBaseType_t board_prio = host_prio > 1U ? (host_prio - 1U) : 1U;
     const auto created =
-        xTaskCreate(BoardTask, "BoardLink", 512, &bus.get_uart1(), uxTaskPriorityGet(nullptr), &board_handle);
+        xTaskCreate(BoardTask, "BoardLink", 512, &bus.get_uart1(), board_prio, &board_handle);
     configASSERT(created == pdPASS);
     RtosPerf::RegisterBoardLinkHandle(board_handle);
     TickType_t tick = xTaskGetTickCount();
