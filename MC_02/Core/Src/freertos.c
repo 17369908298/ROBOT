@@ -76,6 +76,9 @@ void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
   rtos_perf_init();
+  /* 在调度器启动前完成 FDCAN 与 UART 总线初始化及 RX 启动，彻底消除 ISR 懒汉初始化竞态。 */
+  can_send_init();
+  remote_init_uarts();
   /* USER CODE END Init */
 
   /* USER CODE BEGIN RTOS_MUTEX */
@@ -101,12 +104,14 @@ void MX_FREERTOS_Init(void) {
   TaskHandle_t control_handle = NULL;
   TaskHandle_t can_send_handle = NULL;
   TaskHandle_t remote_handle = NULL;
+  TaskHandle_t vofa_handle = NULL;
   configASSERT(xTaskCreate(control_task, "ControlTask", 1024, NULL, MC02_PRIO_CONTROL_TASK, &control_handle) == pdPASS);
   configASSERT(xTaskCreate(can_send_task, "CAN_Send_Task", 768, NULL, MC02_PRIO_CAN_SEND_TASK, &can_send_handle) == pdPASS);
   configASSERT(xTaskCreate(remote_task, "HostCommTask", 768, NULL, MC02_PRIO_HOST_COMM_TASK, &remote_handle) == pdPASS);
+  configASSERT(xTaskCreate(vofa_task, "VofaTask", 384, NULL, MC02_PRIO_VOFA_TASK, &vofa_handle) == pdPASS);
   configASSERT(xTaskCreate(perf_monitor_task, "PerfMonitor", 256, NULL, MC02_PRIO_PERF_MONITOR, NULL) == pdPASS);
   can_send_register_task(can_send_handle);
-  rtos_perf_register_tasks(control_handle, can_send_handle, remote_handle, NULL, NULL);
+  rtos_perf_register_tasks(control_handle, can_send_handle, remote_handle, NULL, vofa_handle);
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
 

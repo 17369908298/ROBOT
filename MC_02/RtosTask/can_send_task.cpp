@@ -135,6 +135,8 @@ void Fdcan2Receive(const HAL::FDCAN::Frame &frame)
 
 void MotorInit()
 {
+    if (fdcan_callbacks_ready)
+        return;
     dial_motor.setAllowAccumulate(1, true);
     auto &bus = HAL::FDCAN::get_fdcan_bus_instance();
     bus.get_fdcan1().register_rx_callback(Fdcan1Receive);
@@ -212,6 +214,11 @@ void Fdcan2Send(std::uint8_t phase)
     }
 }
 } // namespace
+
+extern "C" void can_send_init(void)
+{
+    MotorInit();
+}
 
 extern "C" void can_send_register_task(void *task_handle)
 {

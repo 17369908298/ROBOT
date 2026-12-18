@@ -116,6 +116,8 @@ struct HostLinkStats
     uint32_t tx_failures{};
 };
 extern HostLinkStats host_link_stats;
+/** @brief 注册 HostCommTask 句柄，供 USB RX 中断在写入环形缓冲后立即唤醒解析。 */
+void HostRegisterTask(void *task_handle);
 /** @brief USB 断开或对端板重启时清理请求与接收队列，可从中断调用。 */
 void HostInvalidateSession();
 /** @brief USB CDC 接收中断入口，仅将字节写入环形缓冲区。 */

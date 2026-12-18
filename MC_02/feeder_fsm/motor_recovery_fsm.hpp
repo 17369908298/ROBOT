@@ -259,13 +259,17 @@ template <class Motor> class Class_Motor_Recovery_FSM
         sent_ = false;
         enable_requested_ = command.enable && Sentry::Time::fresh(command.timestamp, 50);
         {
-            // 原子采样被 FDCAN RX ISR 并发更新的反馈三字段，避免跨上下文撕裂。
-            const auto mask = __get_PRIMASK();
-            __disable_irq();
+            // 原子采样被优先级 4 FDCAN RX ISR 并发更新的反馈三字段，仅短时屏蔽 >= 4 级中断。
+            constexpr uint32_t kFdcanLockBasepri = 0x40U;
+            const uint32_t prev = __get_BASEPRI();
+            if (prev == 0U || prev > kFdcanLockBasepri)
+                __set_BASEPRI(kFdcanLockBasepri);
+            __DMB();
             last_fb_time_ = motor_.getFeedbackTick(1);
             has_received_fb_ = motor_.hasFeedback(1);
             dm_fb_.error_code = motor_.getError(1);
-            __set_PRIMASK(mask);
+            __DMB();
+            __set_BASEPRI(prev);
         }
         if (command.reinitialize && dm_state_ == DMMotorState::ENABLED)
         {
