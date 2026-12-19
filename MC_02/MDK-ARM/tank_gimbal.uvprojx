@@ -449,6 +449,11 @@
               <FileType>1</FileType>
               <FilePath>../Core/Src/stm32h7xx_hal_timebase_tim.c</FilePath>
             </File>
+            <File>
+              <FileName>retarget.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/retarget.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
