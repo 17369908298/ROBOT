@@ -453,7 +453,7 @@ struct GimbalConfig
         // 变形时底盘、yaw 和 pitch 轴的目标角。
         struct Reference
         {
-            float base_rad{5.962f};
+            float base_rad{2.792f};
             float yaw_rad{5.275f};
             float pitch_rad{5.580f};//PITCH角度
         } reference{};
