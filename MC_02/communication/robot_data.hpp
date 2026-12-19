@@ -100,6 +100,18 @@ struct MotorCommand
     int16_t current = 0;
     bool enable = true;
     bool reinitialize = false;
+    uint32_t timestamp = 0;
+
+    static MotorCommand make(int16_t cmd_current, bool cmd_enable, uint32_t now_ms,
+                             bool cmd_reinitialize = false)
+    {
+        MotorCommand cmd{};
+        cmd.current = cmd_current;
+        cmd.enable = cmd_enable;
+        cmd.reinitialize = cmd_reinitialize;
+        cmd.timestamp = now_ms != 0U ? now_ms : UINT32_MAX;
+        return cmd;
+    }
 };
 /** @brief DM 电机 MIT 命令；角度用 rad、速度用 rad/s、转矩用 N*m。 */
 struct DMMITCommand
@@ -505,28 +517,81 @@ struct VisionControlRequest
 namespace Sentry
 {
 
-/** @brief 通过短时关中断保护控制任务与中断间的结构体快照。 */
+/** @brief 通过 BASEPRI=0x50 保护任务与低/中优中断（优先级 >= 5）间的结构体快照，
+ *         不屏蔽 NVIC 优先级 4 的核心电机反馈与主 IMU 中断。 */
 template <class T> class Snapshot
 {
+    static constexpr uint32_t kLockBasepri = 0x50U;
+    T value_{};
+
+    static uint32_t lock_irq()
+    {
+        const uint32_t prev = __get_BASEPRI();
+        if (prev == 0U || prev > kLockBasepri)
+            __set_BASEPRI(kLockBasepri);
+        __DMB();
+        return prev;
+    }
+
+    static void unlock_irq(uint32_t prev)
+    {
+        __DMB();
+        __set_BASEPRI(prev);
+    }
+
+  public:
+    T read() const
+    {
+        const uint32_t prev = lock_irq();
+        T copy = value_;
+        unlock_irq(prev);
+        return copy;
+    }
+    void publish(const T &value)
+    {
+        const uint32_t prev = lock_irq();
+        value_ = value;
+        unlock_irq(prev);
+    }
+};
+
+/** @brief 单写者多读者无锁序列锁快照，用于优先级 4 FDCAN ISR 写、控制任务零关中断读。 */
+template <class T> class SeqlockSnapshot
+{
+    volatile uint32_t seq_{0U};
     T value_{};
 
   public:
     T read() const
     {
-        const auto mask = __get_PRIMASK();
-        __disable_irq();
-        T copy = value_;
-        __set_PRIMASK(mask);
+        T copy{};
+        uint32_t s1 = 0U;
+        uint32_t s2 = 0U;
+        do
+        {
+            do
+            {
+                s1 = seq_;
+            } while ((s1 & 1U) != 0U);
+            __DMB();
+            copy = value_;
+            __DMB();
+            s2 = seq_;
+        } while (s1 != s2);
         return copy;
     }
+
     void publish(const T &value)
     {
-        const auto mask = __get_PRIMASK();
-        __disable_irq();
+        const uint32_t s = seq_;
+        seq_ = s + 1U;
+        __DMB();
         value_ = value;
-        __set_PRIMASK(mask);
+        __DMB();
+        seq_ = s + 2U;
     }
 };
+
 struct RobotState
 {
     Snapshot<Sentry::RemoteData> remote;
@@ -543,28 +608,28 @@ struct RobotState
     Snapshot<App::Chassis::ChassisMotionCommand> motion_command;
     Snapshot<Sentry::RefereeData> referee;
     Snapshot<Sentry::RefereeRadarTarget> radar;
-    Snapshot<Sentry::MotorFeedback> base_fb;
+    SeqlockSnapshot<Sentry::MotorFeedback> base_fb;
     Snapshot<Sentry::DMMotorStatus> base_status;
     Snapshot<Sentry::DMMITCommand> base_mit;
-    Snapshot<Sentry::MotorFeedback> yaw_fb;
+    SeqlockSnapshot<Sentry::MotorFeedback> yaw_fb;
     Snapshot<Sentry::MotorCommand> yaw_cmd;
-    Snapshot<Sentry::MotorFeedback> pitch_fb;
+    SeqlockSnapshot<Sentry::MotorFeedback> pitch_fb;
     Snapshot<Sentry::MotorCommand> pitch_cmd;
     Snapshot<Sentry::DMMotorStatus> pitch_status;
     Snapshot<Sentry::DMMITCommand> pitch_mit;
-    Snapshot<Sentry::MotorFeedback> roll_fb;
+    SeqlockSnapshot<Sentry::MotorFeedback> roll_fb;
     Snapshot<Sentry::MotorCommand> roll_cmd;
     Snapshot<Sentry::DMMotorStatus> roll_status;
     Snapshot<Sentry::DMMITCommand> roll_mit;
-    Snapshot<Sentry::MotorFeedback> fric_left_fb;
+    SeqlockSnapshot<Sentry::MotorFeedback> fric_left_fb;
     Snapshot<Sentry::MotorCommand> fric_left_cmd;
-    Snapshot<Sentry::MotorFeedback> fric_right_fb;
+    SeqlockSnapshot<Sentry::MotorFeedback> fric_right_fb;
     Snapshot<Sentry::MotorCommand> fric_right_cmd;
-    Snapshot<Sentry::MotorFeedback> fric_third_fb;
+    SeqlockSnapshot<Sentry::MotorFeedback> fric_third_fb;
     Snapshot<Sentry::MotorCommand> fric_third_cmd;
-    Snapshot<Sentry::MotorFeedback> dial_fb;
+    SeqlockSnapshot<Sentry::MotorFeedback> dial_fb;
     Snapshot<Sentry::MotorCommand> dial_cmd;
-    Snapshot<MotorFeedback> wheel_fb[4];
+    SeqlockSnapshot<MotorFeedback> wheel_fb[4];
     Snapshot<MotorCommand> wheel_cmd[4];
 };
 } // namespace Sentry

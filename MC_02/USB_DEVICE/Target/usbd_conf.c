@@ -74,24 +74,49 @@ void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
 
   /* USER CODE END USB_OTG_HS_MspInit 0 */
 
-  /** Initializes the peripherals clock
+  /** Initializes the peripherals clock (PLL3Q = 24MHz/3*48/8 = 48.000MHz, fallback HSI48)
   */
     PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_USB;
-    PeriphClkInitStruct.UsbClockSelection = RCC_USBCLKSOURCE_HSI48;
+    PeriphClkInitStruct.PLL3.PLL3M = 3;
+    PeriphClkInitStruct.PLL3.PLL3N = 48;
+    PeriphClkInitStruct.PLL3.PLL3P = 2;
+    PeriphClkInitStruct.PLL3.PLL3Q = 8;
+    PeriphClkInitStruct.PLL3.PLL3R = 2;
+    PeriphClkInitStruct.PLL3.PLL3RGE = RCC_PLL3VCIRANGE_3;
+    PeriphClkInitStruct.PLL3.PLL3VCOSEL = RCC_PLL3VCOWIDE;
+    PeriphClkInitStruct.PLL3.PLL3FRACN = 0;
+    PeriphClkInitStruct.UsbClockSelection = RCC_USBCLKSOURCE_PLL3;
     if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK)
     {
-      Error_Handler();
+      PeriphClkInitStruct.PeriphClockSelection = RCC_PERIPHCLK_USB;
+      PeriphClkInitStruct.UsbClockSelection = RCC_USBCLKSOURCE_HSI48;
+      if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInitStruct) != HAL_OK)
+      {
+        Error_Handler();
+      }
     }
 
-  /** Enable USB internal regulator & voltage detector
+  /** Enable USB voltage detector first; only enable internal USB regulator if VDD33USB is not already powered externally
   */
-    (void)HAL_PWREx_EnableUSBReg();
     HAL_PWREx_EnableUSBVoltageDetector();
     {
       uint32_t wait_start = HAL_GetTick();
       while (!__HAL_PWR_GET_FLAG(PWR_FLAG_USB33RDY) &&
-             (HAL_GetTick() - wait_start) < 20U)
+             (HAL_GetTick() - wait_start) < 5U)
       {
+      }
+      if (!__HAL_PWR_GET_FLAG(PWR_FLAG_USB33RDY))
+      {
+        (void)HAL_PWREx_EnableUSBReg();
+        wait_start = HAL_GetTick();
+        while (!__HAL_PWR_GET_FLAG(PWR_FLAG_USB33RDY) &&
+               (HAL_GetTick() - wait_start) < 20U)
+        {
+        }
+      }
+      else
+      {
+        (void)HAL_PWREx_DisableUSBReg();
       }
       mc02_usb_pwr_cr3 = PWR->CR3;
       mc02_usb33_ready = __HAL_PWR_GET_FLAG(PWR_FLAG_USB33RDY) ? 1U : 0U;
@@ -109,14 +134,31 @@ void HAL_PCD_MspInit(PCD_HandleTypeDef* pcdHandle)
       HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
     }
 
-    /* Disable ULPI clock so embedded FS PHY core reset does not stall on STM32H723 */
+    /* Disable ULPI clock and sleep clock so embedded FS PHY core reset does not stall on STM32H723 */
     __HAL_RCC_USB1_OTG_HS_ULPI_CLK_DISABLE();
+    __HAL_RCC_USB1_OTG_HS_ULPI_CLK_SLEEP_DISABLE();
 
-    /* Peripheral clock enable */
+    /* Peripheral clock enable + clean RCC hardware reset pulse */
     __HAL_RCC_USB_OTG_HS_CLK_ENABLE();
+    __HAL_RCC_USB1_OTG_HS_FORCE_RESET();
+    for (volatile uint32_t d = 0U; d < 1000U; ++d)
+    {
+      __NOP();
+    }
+    __HAL_RCC_USB1_OTG_HS_RELEASE_RESET();
+    for (volatile uint32_t d = 0U; d < 1000U; ++d)
+    {
+      __NOP();
+    }
 
-    /* Peripheral interrupt init */
-    HAL_NVIC_SetPriority(OTG_HS_IRQn, 5, 0);
+    /* Pre-select embedded FS PHY and power up transceiver before HAL USB_CoreReset() issues CSRST */
+    *(__IO uint32_t *)((uint32_t)USB_OTG_HS + USB_OTG_PCGCCTL_BASE) = 0U;
+    USB_OTG_HS->GUSBCFG |= USB_OTG_GUSBCFG_PHYSEL;
+    USB_OTG_HS->GCCFG |= USB_OTG_GCCFG_PWRDWN;
+    HAL_Delay(2U);
+
+    /* Peripheral interrupt init (优先级 6：不抢占 FDCAN、主 IMU 与双板串口) */
+    HAL_NVIC_SetPriority(OTG_HS_IRQn, 6, 0);
     HAL_NVIC_EnableIRQ(OTG_HS_IRQn);
   /* USER CODE BEGIN USB_OTG_HS_MspInit 1 */
 

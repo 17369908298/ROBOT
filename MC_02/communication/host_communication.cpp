@@ -2,6 +2,9 @@
 #include "robot_data.hpp"
 #include "wire_protocol.hpp"
 #include "RtosTask/robot_config.hpp"
+#include "RtosTask/rtos_perf.hpp"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "usbd_cdc_if.h"
 #include "user/core/Alg/Omni/control_math.hpp"
 #include <cstring>
@@ -19,7 +22,27 @@ uint8_t ring[1024]{}, frame[48]{}, tx[48]{};
 volatile uint16_t head = 0, tail = 0;
 volatile bool overflow = false;
 volatile bool session_reset = false;
+TaskHandle_t host_task_handle = nullptr;
 bool usb_configured = false;
+
+class UsbIrqGuard
+{
+    static constexpr uint32_t kLockBasepri = 0x50U;
+    uint32_t prev_;
+
+  public:
+    UsbIrqGuard() : prev_(__get_BASEPRI())
+    {
+        if (prev_ == 0U || prev_ > kLockBasepri)
+            __set_BASEPRI(kLockBasepri);
+        __DMB();
+    }
+    ~UsbIrqGuard()
+    {
+        __DMB();
+        __set_BASEPRI(prev_);
+    }
+};
 uint8_t next_tx = 0;
 size_t collected = 0;
 uint32_t last_vis_tx = 0, last_nav_tx = 0;
@@ -79,60 +102,59 @@ void Consume()
         if (expected && ReadU16(frame + expected - 2) == Crc16Reflected(frame, expected - 2, poly))
         {
             // A disconnect ISR must not be followed by publication from its old session.
-            const auto mask = __get_PRIMASK();
-            __disable_irq();
-            if (session_reset)
             {
-                __set_PRIMASK(mask);
-                return;
-            }
-            if (frame[0] == 0xa5)
-            {
-                if (frame[1] == 0x15)
+                const UsbIrqGuard guard;
+                if (session_reset)
+                    return;
+                if (frame[0] == 0xa5)
                 {
-                    const auto tick = HAL_GetTick();
-                    if (frame[2] <= 1U)
+                    if (frame[1] == 0x15)
                     {
-                        sentry_data.host_pose.publish({frame[2], 1U, 0U, tick != 0U ? tick : UINT32_MAX});
-                        memcpy(&host_downlink_watch.pose, frame, sizeof(host_downlink_watch.pose));
-                        ++host_downlink_watch.rx_frames[1];
-                        host_downlink_watch.rx_timestamp_ms[1] = tick;
+                        const auto tick = HAL_GetTick();
+                        if (frame[2] <= 1U)
+                        {
+                            sentry_data.host_pose.publish({frame[2], 1U, 0U, tick != 0U ? tick : UINT32_MAX});
+                            memcpy(&host_downlink_watch.pose, frame, sizeof(host_downlink_watch.pose));
+                            ++host_downlink_watch.rx_frames[1];
+                            host_downlink_watch.rx_timestamp_ms[1] = tick;
+                        }
+                    }
+                    else if (FiniteFloats(frame + 2, 3))
+                    {
+                        App::Chassis::HostMotionRequest r{};
+                        r.vx_mps = ReadFloat(frame + 2);
+                        r.vy_mps = ReadFloat(frame + 6);
+                        r.wz_radps = ReadFloat(frame + 10);
+                        const auto tick = HAL_GetTick();
+                        r.timestamp = tick != 0U ? tick : UINT32_MAX;
+                        sentry_data.host.publish(r);
+                        memcpy(&host_downlink_watch.motion, frame, sizeof(host_downlink_watch.motion));
+                        ++host_downlink_watch.rx_frames[0];
+                        host_downlink_watch.rx_timestamp_ms[0] = tick;
                     }
                 }
-                else if (FiniteFloats(frame + 2, 3))
+                else if (FiniteFloats(frame + 3, 6))
                 {
-                    App::Chassis::HostMotionRequest r{};
-                    r.vx_mps = ReadFloat(frame + 2);
-                    r.vy_mps = ReadFloat(frame + 6);
-                    r.wz_radps = ReadFloat(frame + 10);
+                    App::Vision::VisionControlRequest r{};
+                    r.control_mode = frame[2] <= 2 ? frame[2] : 0;
+                    r.vis_ready = r.control_mode >= 1;
+                    r.fire = r.control_mode == 2;
+                    r.yaw_angle_rad = ReadFloat(frame + 3);
+                    r.yaw_speed_radps = ReadFloat(frame + 7);
+                    r.yaw_accel_radps2 = ReadFloat(frame + 11);
+                    r.pitch_angle_rad = ReadFloat(frame + 15);
+                    r.pitch_speed_radps = ReadFloat(frame + 19);
+                    r.pitch_accel_radps2 = ReadFloat(frame + 23);
                     const auto tick = HAL_GetTick();
                     r.timestamp = tick != 0U ? tick : UINT32_MAX;
-                    sentry_data.host.publish(r);
-                    memcpy(&host_downlink_watch.motion, frame, sizeof(host_downlink_watch.motion));
-                    ++host_downlink_watch.rx_frames[0];
-                    host_downlink_watch.rx_timestamp_ms[0] = tick;
+                    sentry_data.vision.publish(r);
+                    RtosPerf::RecordVisionPublished(RtosPerf::NowCycles());
+                    memcpy(&host_downlink_watch.vision, frame, sizeof(host_downlink_watch.vision));
+                    ++host_downlink_watch.rx_frames[2];
+                    host_downlink_watch.rx_timestamp_ms[2] = r.timestamp;
+                    host_downlink_watch.effective_vision_mode = r.control_mode;
                 }
             }
-            else if (FiniteFloats(frame + 3, 6))
-            {
-                App::Vision::VisionControlRequest r{};
-                r.control_mode = frame[2] <= 2 ? frame[2] : 0;
-                r.vis_ready = r.control_mode >= 1;
-                r.fire = r.control_mode == 2;
-                r.yaw_angle_rad = ReadFloat(frame + 3);
-                r.yaw_speed_radps = ReadFloat(frame + 7);
-                r.yaw_accel_radps2 = ReadFloat(frame + 11);
-                r.pitch_angle_rad = ReadFloat(frame + 15);
-                r.pitch_speed_radps = ReadFloat(frame + 19);
-                r.pitch_accel_radps2 = ReadFloat(frame + 23);
-                r.timestamp = HAL_GetTick();
-                sentry_data.vision.publish(r);
-                memcpy(&host_downlink_watch.vision, frame, sizeof(host_downlink_watch.vision));
-                ++host_downlink_watch.rx_frames[2];
-                host_downlink_watch.rx_timestamp_ms[2] = r.timestamp;
-                host_downlink_watch.effective_vision_mode = r.control_mode;
-            }
-            __set_PRIMASK(mask);
             collected -= expected;
             memmove(frame, frame + expected, collected);
         }
@@ -256,21 +278,27 @@ bool SendNavigation(uint32_t now)
     return true;
 }
 } // namespace
+void HostRegisterTask(void *task_handle)
+{
+    host_task_handle = static_cast<TaskHandle_t>(task_handle);
+}
+
 void HostInvalidateSession()
 {
-    const auto mask = __get_PRIMASK();
-    __disable_irq();
+    const UsbIrqGuard guard;
     session_reset = true;
     tail = head;
     sentry_data.host_pose.publish({});
     sentry_data.host.publish({});
-    __set_PRIMASK(mask);
 }
 void HostReceiveFromISR(const uint8_t *bytes, uint32_t size)
 {
     if (session_reset)
         return;
-    // 中断仅搬运字节；协议解析留在线程上下文执行。
+    if (size != 0U)
+        RtosPerf::RecordUsbRxCycles(RtosPerf::NowCycles());
+    // 中断仅搬运字节并通知 HostCommTask；协议解析留在线程上下文执行。
+    bool pushed = false;
     for (uint32_t i = 0; i < size; ++i)
     {
         const uint16_t next = uint16_t((head + 1) % sizeof(ring));
@@ -282,6 +310,14 @@ void HostReceiveFromISR(const uint8_t *bytes, uint32_t size)
         ring[head] = bytes[i];
         __DMB();
         head = next;
+        pushed = true;
+    }
+    if ((pushed || overflow) && host_task_handle != nullptr &&
+        xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
+    {
+        BaseType_t wake = pdFALSE;
+        vTaskNotifyGiveFromISR(host_task_handle, &wake);
+        portYIELD_FROM_ISR(wake);
     }
 }
 void HostUpdate()
@@ -289,14 +325,12 @@ void HostUpdate()
     const bool configured = hUsbDeviceHS.dev_state == USBD_STATE_CONFIGURED;
     if (session_reset || !configured)
     {
-        const auto mask = __get_PRIMASK();
-        __disable_irq();
+        const UsbIrqGuard guard;
         tail = head;
         collected = 0;
         session_reset = false;
         sentry_data.host_pose.publish({});
         sentry_data.host.publish({});
-        __set_PRIMASK(mask);
     }
     if (configured != usb_configured)
     {
@@ -308,12 +342,10 @@ void HostUpdate()
         return;
     if (overflow)
     {
-        const auto mask = __get_PRIMASK();
-        __disable_irq();
+        const UsbIrqGuard guard;
         tail = head;
         overflow = false;
         collected = 0;
-        __set_PRIMASK(mask);
     }
     while (tail != head)
     {

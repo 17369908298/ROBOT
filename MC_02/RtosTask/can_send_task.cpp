@@ -9,17 +9,32 @@
 #include "BSP/Motor/DM/DmMotor.hpp"
 #include "BSP/Motor/LK/Lk_motor.hpp"
 #include "feeder_fsm/motor_recovery_fsm.hpp"
+#include "RtosTask/rtos_perf.hpp"
 
 namespace
 {
-// 控制计算每 1 ms 更新；各总线按三时隙轮询发送，保持与 F427 云台一致的 3 ms 标称帧周期。
+// 控制计算每 1 ms 发布命令并通过任务通知立即唤醒发送任务；
+// FDCAN1 (3x DM) 按 500 Hz 错峰发送，FDCAN2 Small Yaw 按 1000 Hz（可开关退回 500 Hz），
+// 摩擦轮与拨盘按 500 Hz 交替发送；每拍每条总线提交不超过 2 帧，全电机统一 50 ms 超时归零保护。
 // MC_02 物理总线分配：
 //   FDCAN1: base (J6006_2EC), pitch (J4310_2EC), roll (J4310_2EC)
 //   FDCAN2: yaw (GM6020), friction (3x GM2006), dial (LK4005)
 //   FDCAN3: 预留暂未挂载电机
-constexpr std::uint8_t kCanSendSlotCount = 3U;
+constexpr std::uint32_t kMotorCommandTimeoutMs = 50U;
+constexpr bool kYawSend1kHz = true;
 using Bus = HAL::FDCAN::FdcanDeviceId;
 volatile bool fdcan_callbacks_ready = false;
+TaskHandle_t can_send_task_handle = nullptr;
+
+std::int16_t SafeMotorCurrent(const Sentry::MotorCommand &cmd, RtosPerf::MotorSlot slot)
+{
+    if (!Sentry::Time::fresh(cmd.timestamp, kMotorCommandTimeoutMs))
+    {
+        RtosPerf::RecordMotorTimeoutZero(slot);
+        return 0;
+    }
+    return cmd.enable ? cmd.current : 0;
+}
 
 template <class Motor> Sentry::MotorFeedback ReadMotor(Motor &motor, uint8_t id, float ratio)
 {
@@ -62,21 +77,32 @@ void Fdcan1Receive(const HAL::FDCAN::Frame &frame)
 {
     if (frame.dlc != 8 || frame.is_remote_frame || frame.is_extended_id)
         return;
+    const std::uint32_t now_cycles = RtosPerf::NowCycles();
     base_motor.Parse(frame);
     pitch_motor.Parse(frame);
     roll_motor.Parse(frame);
     if (frame.id == 3)
+    {
         sentry_data.base_fb.publish(ReadMotor(base_motor, 1, 1));
+        RtosPerf::RecordMotorRx(RtosPerf::MotorSlot::Base, now_cycles);
+    }
     if (frame.id == 5)
+    {
         sentry_data.pitch_fb.publish(ReadMotor(pitch_motor, 1, 1));
+        RtosPerf::RecordMotorRx(RtosPerf::MotorSlot::Pitch, now_cycles);
+    }
     if (frame.id == 7)
+    {
         sentry_data.roll_fb.publish(ReadMotor(roll_motor, 1, 1));
+        RtosPerf::RecordMotorRx(RtosPerf::MotorSlot::Roll, now_cycles);
+    }
 }
 
 void Fdcan2Receive(const HAL::FDCAN::Frame &frame)
 {
     if (frame.dlc != 8 || frame.is_remote_frame || frame.is_extended_id)
         return;
+    const std::uint32_t now_cycles = RtosPerf::NowCycles();
     yaw_motor.Parse(frame);
     friction_motor.Parse(frame);
     dial_motor.Parse(frame);
@@ -85,9 +111,14 @@ void Fdcan2Receive(const HAL::FDCAN::Frame &frame)
         auto fb = ReadMotor(yaw_motor, 1, 1);
         fb.out_torque_Nm = fb.motor_current_A * 0.741f;
         sentry_data.yaw_fb.publish(fb);
+        RtosPerf::RecordMotorRx(RtosPerf::MotorSlot::Yaw, now_cycles);
+        RtosPerf::RecordYawFeedbackReceived(now_cycles);
     }
     if (frame.id == 0x202)
+    {
         sentry_data.fric_left_fb.publish(ReadMotor(friction_motor, 1, 1));
+        RtosPerf::RecordMotorRx(RtosPerf::MotorSlot::Friction, now_cycles);
+    }
     if (frame.id == 0x201)
         sentry_data.fric_right_fb.publish(ReadMotor(friction_motor, 2, 1));
     if (frame.id == 0x203)
@@ -98,93 +129,144 @@ void Fdcan2Receive(const HAL::FDCAN::Frame &frame)
         fb.total_angle_deg = dial_motor.getMultiAngle(1);
         fb.total_angle_rad = fb.total_angle_deg * 0.017453292519611f;
         sentry_data.dial_fb.publish(fb);
+        RtosPerf::RecordMotorRx(RtosPerf::MotorSlot::Dial, now_cycles);
     }
 }
 
 void MotorInit()
 {
+    if (fdcan_callbacks_ready)
+        return;
     dial_motor.setAllowAccumulate(1, true);
     auto &bus = HAL::FDCAN::get_fdcan_bus_instance();
     bus.get_fdcan1().register_rx_callback(Fdcan1Receive);
     bus.get_fdcan2().register_rx_callback(Fdcan2Receive);
+    HAL_FDCAN_ActivateNotification(&hfdcan1, FDCAN_IT_RX_FIFO0_MESSAGE_LOST, 0U);
+    HAL_FDCAN_ActivateNotification(&hfdcan2, FDCAN_IT_RX_FIFO0_MESSAGE_LOST, 0U);
     __DMB();
     fdcan_callbacks_ready = true;
 }
 
-void Fdcan1Send(std::uint8_t slot)
+void Fdcan1Send(std::uint8_t phase)
 {
-    // DM 状态机每次 Update 最多发送一帧，清错和使能命令也占用本电机的时隙。
-    switch (slot)
+    // DM 状态机每次 Update 最多发送一帧；两拍错峰实现 500 Hz，单拍最多提交 2 帧。
+    if (phase == 0U)
     {
-    case 0U:
+        const bool free0 = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) > 0U;
+        if (!free0)
+            ++rtos_perf_can.fdcan1_tx_fifo_full_count;
         sentry_data.base_status.publish(base_fsm.Update(sentry_data.base_mit.read(), 2, 3));
-        break;
-    case 1U:
+        RtosPerf::RecordMotorTx(RtosPerf::MotorSlot::Base, free0);
+
+        const bool free1 = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) > 0U;
+        if (!free1)
+            ++rtos_perf_can.fdcan1_tx_fifo_full_count;
         sentry_data.pitch_status.publish(pitch_fsm.Update(sentry_data.pitch_mit.read(), 4, 5));
-        break;
-    case 2U:
+        RtosPerf::RecordMotorTx(RtosPerf::MotorSlot::Pitch, free1);
+    }
+    else
+    {
+        const bool free2 = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) > 0U;
+        if (!free2)
+            ++rtos_perf_can.fdcan1_tx_fifo_full_count;
         sentry_data.roll_status.publish(roll_fsm.Update(sentry_data.roll_mit.read(), 6, 7));
-        break;
+        RtosPerf::RecordMotorTx(RtosPerf::MotorSlot::Roll, free2);
     }
 }
 
-void Fdcan2Send(std::uint8_t slot)
+void Fdcan2Send(std::uint8_t phase)
 {
-    switch (slot)
+    if (kYawSend1kHz || phase == 0U)
     {
-    case 0U:
-    {
+        const bool yaw_free = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan2) > 0U;
+        if (!yaw_free)
+            ++rtos_perf_can.fdcan2_tx_fifo_full_count;
         const auto yaw = sentry_data.yaw_cmd.read();
-        yaw_motor.setCAN(yaw.enable ? yaw.current : 0, 2);
+        yaw_motor.setCAN(SafeMotorCurrent(yaw, RtosPerf::MotorSlot::Yaw), 2);
         yaw_motor.sendCAN();
-        break;
+        RtosPerf::RecordMotorTx(RtosPerf::MotorSlot::Yaw, yaw_free);
+        if (yaw_free)
+            RtosPerf::RecordYawCmdSent(RtosPerf::NowCycles());
     }
-    case 1U:
+
+    if (phase == 0U)
     {
+        const bool fric_free = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan2) > 0U;
+        if (!fric_free)
+            ++rtos_perf_can.fdcan2_tx_fifo_full_count;
         const auto left = sentry_data.fric_left_cmd.read(),
                    right = sentry_data.fric_right_cmd.read(),
                    third = sentry_data.fric_third_cmd.read();
-        friction_motor.setCAN(left.enable ? left.current : 0, 2);
-        friction_motor.setCAN(right.enable ? right.current : 0, 1);
-        friction_motor.setCAN(third.enable ? third.current : 0, 3);
+        friction_motor.setCAN(SafeMotorCurrent(left, RtosPerf::MotorSlot::Friction), 2);
+        friction_motor.setCAN(SafeMotorCurrent(right, RtosPerf::MotorSlot::Friction), 1);
+        friction_motor.setCAN(SafeMotorCurrent(third, RtosPerf::MotorSlot::Friction), 3);
         friction_motor.sendCAN();
-        break;
+        RtosPerf::RecordMotorTx(RtosPerf::MotorSlot::Friction, fric_free);
     }
-    case 2U:
+    else
     {
+        const bool dial_free = HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan2) > 0U;
+        if (!dial_free)
+            ++rtos_perf_can.fdcan2_tx_fifo_full_count;
         const auto dial = sentry_data.dial_cmd.read();
-        dial_motor.ctrl_Torque(1, 1, dial.enable ? dial.current : 0);
-        break;
-    }
+        dial_motor.ctrl_Torque(1, 1, SafeMotorCurrent(dial, RtosPerf::MotorSlot::Dial));
+        RtosPerf::RecordMotorTx(RtosPerf::MotorSlot::Dial, dial_free);
     }
 }
 } // namespace
 
-extern "C" void can_send_task(void *)
+extern "C" void can_send_init(void)
 {
     MotorInit();
-    constexpr TickType_t send_period_ticks = pdMS_TO_TICKS(1);
-    static_assert(send_period_ticks > 0U, "FDCAN send slot must span at least one RTOS tick");
-    TickType_t tick = xTaskGetTickCount();
-    std::uint8_t send_slot = 0U;
-    // 每 1 ms 推进一个时隙；三组帧错相轮询，每组标称周期保持 3 ms。
+}
+
+extern "C" void can_send_register_task(void *task_handle)
+{
+    can_send_task_handle = static_cast<TaskHandle_t>(task_handle);
+}
+
+extern "C" void can_send_notify(void)
+{
+    if (can_send_task_handle != nullptr)
+        xTaskNotifyGive(can_send_task_handle);
+}
+
+extern "C" void can_send_task(void *)
+{
+    if (can_send_task_handle == nullptr)
+        can_send_task_handle = xTaskGetCurrentTaskHandle();
+    MotorInit();
+    constexpr TickType_t watchdog_timeout_ticks = pdMS_TO_TICKS(2);
+    static_assert(watchdog_timeout_ticks > 0U, "CAN watchdog timeout must span at least one tick");
+    std::uint8_t send_phase = 0U;
+    RtosPerf::TaskScopeTimer perf_timer(rtos_perf_can_send, 1000U);
+    // 事件驱动跟随 ControlTask（1 kHz），若控制任务停发则 2 ms 超时兜底并触发 50 ms 超时归零。
     for (;;)
     {
-        Fdcan1Send(send_slot);
-        Fdcan2Send(send_slot);
-        if (++send_slot >= kCanSendSlotCount)
-            send_slot = 0U;
-
-        // 任务超期时跳过追赶补发，避免多组帧在同一 tick 内集中提交。
-        const TickType_t current_tick = xTaskGetTickCount();
-        if (static_cast<TickType_t>(current_tick - tick) >= send_period_ticks)
-            tick = current_tick;
-        vTaskDelayUntil(&tick, send_period_ticks);
+        const uint32_t notified = ulTaskNotifyTake(pdTRUE, watchdog_timeout_ticks);
+        const std::uint32_t start_cycles = perf_timer.begin();
+        if (notified != 0U)
+        {
+            if (notified > 1U)
+                rtos_perf_can_send.missed_deadline_count += (notified - 1U);
+            RtosPerf::RecordCanWakeupLatency(start_cycles);
+        }
+        Fdcan1Send(send_phase);
+        Fdcan2Send(send_phase);
+        send_phase ^= 1U;
+        perf_timer.end(start_cycles);
     }
 }
 
 extern "C" void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 {
+    if ((RxFifo0ITs & FDCAN_IT_RX_FIFO0_MESSAGE_LOST) != 0U)
+    {
+        if (hfdcan == &hfdcan1)
+            ++rtos_perf_can.fdcan1_rx_fifo_overflow_count;
+        else if (hfdcan == &hfdcan2)
+            ++rtos_perf_can.fdcan2_rx_fifo_overflow_count;
+    }
     if ((RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) == 0U)
         return;
     if (!fdcan_callbacks_ready)

@@ -1,0 +1,23 @@
+; **********************************************************************
+; *** MC_02 STM32H723VGT6 Custom Scatter-Loading File                ***
+; *** - ER_IROM1 : 0x08000000 (1024 KB Flash)                        ***
+; *** - RW_DTCM  : 0x20000000 (128 KB DTCM, CPU zero-wait ONLY!)     ***
+; ***              STRICTLY NO DMA BUFFERS ALLOWED IN RW_DTCM.       ***
+; *** - RW_IRAM2 : 0x24000000 (320 KB AXI SRAM, DMA1/DMA2/USB safe)  ***
+; **********************************************************************
+
+LR_IROM1 0x08000000 0x00100000  {
+  ER_IROM1 0x08000000 0x00100000  {
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+   .ANY (+XO)
+  }
+  RW_DTCM 0x20000000 0x00020000  {
+   *(.dtcm_fast)
+  }
+  RW_IRAM2 0x24000000 0x00050000  {
+   *(.dma_buffer)
+   .ANY (+RW +ZI)
+  }
+}

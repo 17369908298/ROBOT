@@ -18,7 +18,8 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "cmsis_os.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "dma.h"
 #include "fdcan.h"
 #include "spi.h"
@@ -58,7 +59,7 @@ void SystemClock_Config(void);
 void PeriphCommonClock_Config(void);
 void MX_FREERTOS_Init(void);
 /* USER CODE BEGIN PFP */
-
+extern void mc02_iwdg_init(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -117,15 +118,18 @@ int main(void)
   MX_TIM12_Init();
   MX_SPI6_Init();
   /* USER CODE BEGIN 2 */
-
+  /* 在调度器启动前完成 USB 设备初始化，避免 Remote_Task 启动期竞态及 defaultTask 空转。 */
+  MX_USB_DEVICE_Init();
   /* USER CODE END 2 */
 
-  /* Init scheduler */
-  osKernelInitialize();  /* Call init function for freertos objects (in cmsis_os2.c) */
+  /* Init scheduler (native FreeRTOS, enabling CLZ O(1) task selection) */
   MX_FREERTOS_Init();
 
+  /* 在全部外设和任务创建完毕后启动 IWDG1 (~150 ms, 含调试冻结)，由 ControlTask+CAN_Send_Task 双心跳喂狗。 */
+  mc02_iwdg_init();
+
   /* Start scheduler */
-  osKernelStart();
+  vTaskStartScheduler();
 
   /* We should never get here as control is now taken by the scheduler */
 
