@@ -1,3 +1,8 @@
+/**
+ * @file referee_protocol_test.cpp
+ * @brief 裁判传输层帧定界与 2026 V1.1.0 协议解码层主机单元测试。
+ */
+
 #include "communication/referee_protocol.hpp"
 #include "communication/referee_transport.hpp"
 #include "communication/wire_protocol.hpp"
@@ -11,6 +16,11 @@ namespace
 {
 int failures = 0;
 
+/**
+ * @brief 断言测试条件并在失败时打印错误原因与累计失败数。
+ * @param cond 待校验的布尔条件。
+ * @param msg 断言失败时输出的问题描述字符串。
+ */
 void Check(bool cond, const char *msg)
 {
     if (!cond)
@@ -20,15 +30,23 @@ void Check(bool cond, const char *msg)
     }
 }
 
+/** @brief 捕获到的单帧解析结果记录。 */
 struct CapturedFrame
 {
-    uint16_t cmd_id{};
-    std::vector<uint8_t> payload{};
-    uint32_t now_ms{};
+    uint16_t cmd_id{};              /**< 解析出的 16 位命令 ID。 */
+    std::vector<uint8_t> payload{}; /**< 拷贝保存的载荷字节。 */
+    uint32_t now_ms{};              /**< 触发回调时传入的毫秒时间戳。 */
 };
 
-std::vector<CapturedFrame> captured;
+std::vector<CapturedFrame> captured; /**< 全局捕获帧列表。 */
 
+/**
+ * @brief 传输层单帧解析测试回调，将帧内容追加到 captured。
+ * @param cmd_id 16 位裁判命令 ID。
+ * @param payload 载荷数据首地址。
+ * @param length 载荷字节长度。
+ * @param now_ms 触发解析时的本地毫秒时间戳。
+ */
 void CaptureCallback(uint16_t cmd_id, const uint8_t *payload, uint16_t length, uint32_t now_ms)
 {
     CapturedFrame f{};
@@ -38,6 +56,7 @@ void CaptureCallback(uint16_t cmd_id, const uint8_t *payload, uint16_t length, u
     captured.push_back(f);
 }
 
+/** @brief 测试 Layer 1 帧编码、噪声过滤、坏 CRC 丢弃与半包/粘包恢复。 */
 void TestTransportFraming()
 {
     using namespace Communication;
@@ -84,6 +103,7 @@ void TestTransportFraming()
     }
 }
 
+/** @brief 测试 Layer 2 2026 V1.1.0 全量 A+B 档帧与雷达交互帧解码边界。 */
 void TestProtocol2026Decode()
 {
     using namespace Communication::RefereeProtocol;
@@ -212,6 +232,10 @@ void TestProtocol2026Decode()
 }
 } // namespace
 
+/**
+ * @brief 主机测试入口，依次执行传输层与协议层测试用例。
+ * @return 全部通过返回 0，否则返回 1。
+ */
 int main()
 {
     TestTransportFraming();

@@ -1,3 +1,8 @@
+/**
+ * @file referee_transport.cpp
+ * @brief 协议无关的裁判系统串口传输与帧定界层实现（Layer 1）。
+ */
+
 #include "referee_transport.hpp"
 #include "wire_protocol.hpp"
 #include <cstring>
@@ -13,16 +18,17 @@ volatile RefereeTransportStats referee_transport_stats{};
 
 namespace
 {
-constexpr uint16_t kRingSize = 512U;
+constexpr uint16_t kRingSize = 512U; /**< 中断到任务的接收环形缓冲大小（必须为 2 的幂）。 */
 static_assert((kRingSize & (kRingSize - 1U)) == 0U, "Referee ring size must be power of two");
 
-uint8_t rx_ring[kRingSize]{};
-volatile uint16_t ring_head = 0U;
-volatile uint16_t ring_tail = 0U;
-volatile bool ring_overflow = false;
-volatile bool rx_reset_pending = false;
-RefereeFrameParser parser{};
+uint8_t rx_ring[kRingSize]{};         /**< 接收环形缓冲区。 */
+volatile uint16_t ring_head = 0U;     /**< 中断写指针（仅 ISR 更新）。 */
+volatile uint16_t ring_tail = 0U;     /**< 任务读指针（仅任务上下文更新）。 */
+volatile bool ring_overflow = false;  /**< 环形缓冲溢出标记。 */
+volatile bool rx_reset_pending = false; /**< 延迟到任务上下文执行的复位请求标记。 */
+RefereeFrameParser parser{};          /**< 任务上下文持有的帧定界器实例。 */
 
+/** @brief 嵌入式 ARM 目标下插入数据内存屏障，保证指针发布前数据已落内存。 */
 inline void MemoryBarrier()
 {
 #if defined(__ARM_ARCH)
@@ -30,6 +36,12 @@ inline void MemoryBarrier()
 #endif
 }
 
+/**
+ * @brief 写入裁判帧头 5 字节（SOF + length + seq + CRC8）。
+ * @param out 目标缓冲区首地址（至少 5 字节）。
+ * @param length 载荷长度（字节）。
+ * @param seq 帧序号（0..255）。
+ */
 inline void WriteHeader(uint8_t *out, uint16_t length, uint8_t seq)
 {
     out[0] = 0xA5U;
@@ -44,6 +56,11 @@ void RefereeFrameParser::Reset()
     size_ = 0U;
 }
 
+/**
+ * @brief 从滑窗首部尝试同步帧头、校验 CRC8/CRC16 并消费合法完整帧。
+ * @param now_ms 当前本地毫秒时间戳，透传给回调。
+ * @param on_frame 合法帧回调；为 nullptr 时仅更新计数并消费字节。
+ */
 void RefereeFrameParser::Parse(uint32_t now_ms, RefereeFrameCallback on_frame)
 {
     while (size_ != 0U)

@@ -63,7 +63,7 @@ class ShooterCtrl
         Sentry::RemoteData remote{};
         App::Vision::VisionControlRequest vision{};
         Sentry::RefereeData referee{};
-        Sentry::Decision::LocalShooterAmmo ammo{};
+        Sentry::Decision::LocalShooterAmmo ammo{}; /**< A5 32 透明回填的允许发弹量快照。 */
         Sentry::MotorFeedback left{};
         Sentry::MotorFeedback right{};
         Sentry::MotorFeedback third{};
@@ -150,6 +150,13 @@ class ShooterCtrl
                       const Sentry::MotorFeedback &fric_third,
                       const Sentry::MotorFeedback &dial);
     void publish_zero_control(const Sentry::MotorFeedback &dial);
+    /**
+     * @brief 发布本地发射机构健康快照，供 USB 上行前融合生成 A5 13。
+     * @param fric_all_online 三个摩擦轮电机是否全部在线。
+     * @param dial_online 拨盘电机是否在线且角度反馈有限。
+     * @param heat_blocking 本地热量限频器当前是否阻止发射。
+     * @param now_ms 当前云台本地毫秒时间戳。
+     */
     void publish_health(bool fric_all_online, bool dial_online, bool heat_blocking,
                         std::uint32_t now_ms) const;
     void reset_pids();

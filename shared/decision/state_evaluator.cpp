@@ -1,3 +1,8 @@
+/**
+ * @file state_evaluator.cpp
+ * @brief 底盘侧语义状态翻译器与云台侧纯语义聚合器实现。
+ */
+
 #include "state_evaluator.hpp"
 #include <cmath>
 
@@ -6,6 +11,12 @@ namespace Sentry::Decision
 
 namespace
 {
+/**
+ * @brief 计算当前生命值占最大生命值的整数百分比（0..100）。
+ * @param hp 当前生命值。
+ * @param max_hp 最大生命值；为 0 时直接返回 0 防止除零。
+ * @return 钳位到 [0, 100] 的生命值百分比。
+ */
 uint8_t ComputeHpPct(uint16_t hp, uint16_t max_hp)
 {
     if (max_hp == 0U)
@@ -14,6 +25,13 @@ uint8_t ComputeHpPct(uint16_t hp, uint16_t max_hp)
     return static_cast<uint8_t>(pct > 100U ? 100U : pct);
 }
 
+/**
+ * @brief 计算枪口剩余热量占热量上限的百分比。
+ * @param heat 当前枪口热量。
+ * @param limit 枪口热量上限，必须为正有限数。
+ * @param margin_pct_out 输出参数，写入钳位到 [0, 100] 的剩余热量百分比。
+ * @return 输入合法并成功计算出结果时返回 true，否则返回 false。
+ */
 bool ComputeHeatMarginPct(float heat, float limit, float &margin_pct_out)
 {
     if (!std::isfinite(heat) || !std::isfinite(limit) || limit <= 0.0f)
@@ -50,6 +68,11 @@ void FinalizeHostSemanticFrame(HostSemanticFrame &frame)
                                      offsetof(HostSemanticFrame, crc16));
 }
 
+/**
+ * @brief 判断给定阶段是否处于正式比赛进行中。
+ * @param phase 待检查的比赛阶段枚举。
+ * @return 若处于 OPENING、MIDGAME 或 ENDGAME，则返回 true。
+ */
 bool ChassisDecisionEvaluator::IsPlaying(MatchPhase phase)
 {
     return phase == MatchPhase::OPENING || phase == MatchPhase::MIDGAME ||
@@ -72,6 +95,12 @@ void ChassisDecisionEvaluator::Reset()
     buffer_low_latched_ = false;
 }
 
+/**
+ * @brief 根据赛况信息更新比赛阶段状态机。
+ * @param now_ms 当前底盘本地毫秒时间戳。
+ * @param ref 裁判领域模型快照。
+ * @return 判定后的比赛阶段 MatchPhase。
+ */
 MatchPhase ChassisDecisionEvaluator::UpdateMatchPhase(uint32_t now_ms,
                                                       const RefereeCanonical &ref) const
 {
@@ -104,6 +133,14 @@ MatchPhase ChassisDecisionEvaluator::UpdateMatchPhase(uint32_t now_ms,
     }
 }
 
+/**
+ * @brief 更新生命状态机（含红牌锁存、阵亡判定、极简 3 条件复活虚弱锁存与血量滞回）。
+ * @param now_ms 当前底盘本地毫秒时间戳。
+ * @param ref 裁判领域模型快照。
+ * @param phase 当前已判定出的比赛阶段。
+ * @param life_flags 输出参数，写入 4 bit LifeFlag 生存并发标志位。
+ * @return 判定后的生命状态 LifeState。
+ */
 LifeState ChassisDecisionEvaluator::UpdateLifeState(uint32_t now_ms, const RefereeCanonical &ref,
                                                     MatchPhase phase, uint8_t &life_flags)
 {
@@ -116,6 +153,7 @@ LifeState ChassisDecisionEvaluator::UpdateLifeState(uint32_t now_ms, const Refer
         ref.rfid.valid && TimestampFresh(now_ms, ref.rfid.timestamp, cfg_.rfid_timeout_ms);
     const bool in_supply = rfid_fresh && ref.rfid.in_ally_supply;
 
+    // 赛前或新局阶段清除跨局锁存。
     if (phase == MatchPhase::NOT_STARTED || phase == MatchPhase::PREP)
     {
         ejected_latched_ = false;
@@ -172,6 +210,7 @@ LifeState ChassisDecisionEvaluator::UpdateLifeState(uint32_t now_ms, const Refer
         return LifeState::EJECTED;
     }
 
+    // 阵亡判定严格使用绝对血量 hp == 0，避免整型百分比除法误判。
     if (hp == 0U && playing)
     {
         weak_latched_ = false;
@@ -179,7 +218,7 @@ LifeState ChassisDecisionEvaluator::UpdateLifeState(uint32_t now_ms, const Refer
         return LifeState::DEAD;
     }
 
-    // 极简 3 条件 REVIVE_WEAKENED 锁存
+    // 极简 3 条件 REVIVE_WEAKENED 锁存。
     if (!playing)
     {
         weak_latched_ = false;
@@ -219,7 +258,7 @@ LifeState ChassisDecisionEvaluator::UpdateLifeState(uint32_t now_ms, const Refer
         }
     }
 
-    // 相邻血量状态滞回判定
+    // 相邻存活血量区间采用双阈值滞回判定。
     if (life_state_ == LifeState::CRITICAL)
     {
         if (hp_pct >= cfg_.hp_healthy_recover_pct)
@@ -244,12 +283,19 @@ LifeState ChassisDecisionEvaluator::UpdateLifeState(uint32_t now_ms, const Refer
         return LifeState::HEALTHY;
     }
 
-    // 冷启动或刚从 UNKNOWN/DEAD/REVIVE_WEAKENED 退出
+    // 冷启动或刚从 UNKNOWN/DEAD/REVIVE_WEAKENED 退出时按进入线落档。
     if (hp_pct >= cfg_.hp_injured_enter_pct)
         return LifeState::HEALTHY;
     return LifeState::INJURED;
 }
 
+/**
+ * @brief 结合底盘供电、黄牌窗口、轮离线数、缓冲能量与功率上限评估机动性能。
+ * @param now_ms 当前底盘本地毫秒时间戳。
+ * @param ref 裁判领域模型快照。
+ * @param chassis 底盘健康与自动授权快照。
+ * @return 判定后的机动性能 MobilityPerf。
+ */
 MobilityPerf ChassisDecisionEvaluator::UpdateMobilityPerf(uint32_t now_ms,
                                                           const RefereeCanonical &ref,
                                                           const ChassisHealthSnapshot &chassis)
@@ -297,6 +343,14 @@ MobilityPerf ChassisDecisionEvaluator::UpdateMobilityPerf(uint32_t now_ms,
     return MobilityPerf::NORMAL;
 }
 
+/**
+ * @brief 评估战场局势优势并编码 zone_hint 字节。
+ * @param now_ms 当前底盘本地毫秒时间戳。
+ * @param ref 裁判领域模型快照。
+ * @param phase 当前已判定出的比赛阶段。
+ * @param zone_hint 输出参数，写入编码后的控制区与存活态势提示字节。
+ * @return 判定后的局势状态 SituationState。
+ */
 SituationState ChassisDecisionEvaluator::UpdateSituation(uint32_t now_ms,
                                                          const RefereeCanonical &ref,
                                                          MatchPhase phase, uint8_t &zone_hint)
@@ -449,6 +503,15 @@ void GimbalDecisionAggregator::Reset()
     ammo_conserve_latched_ = false;
 }
 
+/**
+ * @brief 融合规则侧发射许可、热量/弹量滞回与云台硬件健康，计算火力性能与行动提示位。
+ * @param chassis_link_ok 底盘到云台的板间链路当前是否在线新鲜。
+ * @param bridge 最近收到的底盘 20 B 桥接载荷。
+ * @param shooter 本地发射机构健康快照。
+ * @param gimbal 本地云台机构与视觉锁定快照。
+ * @param action_hints 输出参数，写入 8 bit ActionHint 行动导向位掩码。
+ * @return 判定后的火力性能 FirepowerPerf。
+ */
 FirepowerPerf GimbalDecisionAggregator::UpdateFirepower(bool chassis_link_ok,
                                                         const ChassisDecisionBridge &bridge,
                                                         const LocalShooterHealth &shooter,
@@ -495,7 +558,7 @@ FirepowerPerf GimbalDecisionAggregator::UpdateFirepower(bool chassis_link_ok,
         return FirepowerPerf::UNAVAILABLE;
     }
 
-    // 热量余量滞回（优先使用裁判热量，缺失时回退本地估算热量）
+    // 热量余量滞回：优先采用裁判热量，缺失时回退至本地热量限频器估算值。
     float heat_margin_pct = 100.0f;
     bool have_heat_pct = false;
     if (bridge.has_shooter_flag(ShooterRefFlag::HEAT_VALID) && bridge.heat_limit > 0U)

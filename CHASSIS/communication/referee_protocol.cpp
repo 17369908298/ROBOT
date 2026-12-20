@@ -1,3 +1,11 @@
+/**
+ * @file referee_protocol.cpp
+ * @brief 裁判系统协议解码层实现（Layer 2，当前版本：2026 V1.1.0）。
+ *
+ * 所有按协议字节序定义的线格式结构体严格封死在本文件匿名命名空间内，
+ * 未来升级协议时直接就地替换本文件即可，无需改动上层或工程文件清单。
+ */
+
 #include "referee_protocol.hpp"
 #include "wire_protocol.hpp"
 #include <cmath>
@@ -9,95 +17,105 @@ namespace
 {
 // 当前实现：RoboMaster 2026 高校系列赛通信协议 V1.1.0（所有线格式结构体严格私有于本文件）。
 #pragma pack(push, 1)
+/** @brief 2026 0x0001 比赛状态帧线格式（11 B）。 */
 struct RawGameStatus2026
 {
-    uint8_t game_type : 4;
-    uint8_t game_progress : 4;
-    uint16_t stage_remain_time;
-    uint64_t sync_timestamp;
+    uint8_t game_type : 4;      /**< 赛项类型（1=RMUC，4=RMUL 3V3）。 */
+    uint8_t game_progress : 4;  /**< 当前比赛阶段（0..5）。 */
+    uint16_t stage_remain_time; /**< 当前阶段剩余时间，单位 s。 */
+    uint64_t sync_timestamp;    /**< UNIX 同步时间戳（当前未使用）。 */
 };
 
+/** @brief 2026 0x0003 机器人血量数据帧线格式（32 B）。 */
 struct RawGameRobotHp2026
 {
-    uint16_t red_1_robot_hp;
-    uint16_t red_2_robot_hp;
-    uint16_t red_3_robot_hp;
-    uint16_t red_4_robot_hp;
-    uint16_t reserved_1;
-    uint16_t red_7_robot_hp;
-    uint16_t red_outpost_hp;
-    uint16_t red_base_hp;
-    uint16_t blue_1_robot_hp;
-    uint16_t blue_2_robot_hp;
-    uint16_t blue_3_robot_hp;
-    uint16_t blue_4_robot_hp;
-    uint16_t reserved_2;
-    uint16_t blue_7_robot_hp;
-    uint16_t blue_outpost_hp;
-    uint16_t blue_base_hp;
+    uint16_t red_1_robot_hp;  /**< 红 1 英雄血量。 */
+    uint16_t red_2_robot_hp;  /**< 红 2 工程血量。 */
+    uint16_t red_3_robot_hp;  /**< 红 3 步兵血量。 */
+    uint16_t red_4_robot_hp;  /**< 红 4 步兵血量。 */
+    uint16_t reserved_1;      /**< 保留字节。 */
+    uint16_t red_7_robot_hp;  /**< 红 7 哨兵血量。 */
+    uint16_t red_outpost_hp;  /**< 红方前哨站血量。 */
+    uint16_t red_base_hp;     /**< 红方基地血量。 */
+    uint16_t blue_1_robot_hp; /**< 蓝 1 英雄血量。 */
+    uint16_t blue_2_robot_hp; /**< 蓝 2 工程血量。 */
+    uint16_t blue_3_robot_hp; /**< 蓝 3 步兵血量。 */
+    uint16_t blue_4_robot_hp; /**< 蓝 4 步兵血量。 */
+    uint16_t reserved_2;      /**< 保留字节。 */
+    uint16_t blue_7_robot_hp; /**< 蓝 7 哨兵血量。 */
+    uint16_t blue_outpost_hp; /**< 蓝方前哨站血量。 */
+    uint16_t blue_base_hp;    /**< 蓝方基地血量。 */
 };
 
+/** @brief 2026 0x0101 场地事件数据帧线格式（4 B）。 */
 struct RawEventData2026
 {
-    uint32_t event_data;
+    uint32_t event_data; /**< 场地事件位域。 */
 };
 
+/** @brief 2026 0x0104 裁判警告信息帧线格式（3 B）。 */
 struct RawRefereeWarning2026
 {
-    uint8_t level;
-    uint8_t offending_robot_id;
-    uint8_t count;
+    uint8_t level;              /**< 判罚等级（1=双方黄牌，2=黄牌，3=红牌，4=判负）。 */
+    uint8_t offending_robot_id; /**< 违规机器人 ID。 */
+    uint8_t count;              /**< 累计判罚次数。 */
 };
 
+/** @brief 2026 0x0201 机器人性能体系数据帧线格式（13 B）。 */
 struct RawRobotStatus2026
 {
-    uint8_t robot_id;
-    uint8_t robot_level;
-    uint16_t current_hp;
-    uint16_t maximum_hp;
-    uint16_t shooter_barrel_cooling_value;
-    uint16_t shooter_barrel_heat_limit;
-    uint16_t chassis_power_limit;
-    uint8_t power_management_gimbal_output : 1;
-    uint8_t power_management_chassis_output : 1;
-    uint8_t power_management_shooter_output : 1;
-    uint8_t reserved_bits : 5;
+    uint8_t robot_id;                        /**< 本机裁判 ID。 */
+    uint8_t robot_level;                     /**< 当前机器人等级。 */
+    uint16_t current_hp;                     /**< 当前血量。 */
+    uint16_t maximum_hp;                     /**< 血量上限。 */
+    uint16_t shooter_barrel_cooling_value;   /**< 枪口每秒冷却值。 */
+    uint16_t shooter_barrel_heat_limit;      /**< 枪口热量上限。 */
+    uint16_t chassis_power_limit;            /**< 底盘功率上限，单位 W。 */
+    uint8_t power_management_gimbal_output : 1;  /**< 云台口电源输出状态。 */
+    uint8_t power_management_chassis_output : 1; /**< 底盘口电源输出状态。 */
+    uint8_t power_management_shooter_output : 1; /**< 发射口电源输出状态。 */
+    uint8_t reserved_bits : 5;               /**< 保留位。 */
 };
 
+/** @brief 2026 0x0202 实时底盘缓冲能量与射击热量帧线格式（14 B）。 */
 struct RawPowerHeatData2026
 {
-    uint16_t reserved_1;
-    uint16_t reserved_2;
-    float reserved_3;
-    uint16_t buffer_energy;
-    uint16_t shooter_17mm_barrel_heat;
-    uint16_t shooter_42mm_barrel_heat;
+    uint16_t reserved_1;             /**< 保留字节。 */
+    uint16_t reserved_2;             /**< 保留字节。 */
+    float reserved_3;                /**< 保留字节。 */
+    uint16_t buffer_energy;          /**< 底盘缓冲能量，单位 J。 */
+    uint16_t shooter_17mm_barrel_heat; /**< 17mm 枪口当前热量。 */
+    uint16_t shooter_42mm_barrel_heat; /**< 42mm 枪口当前热量（哨兵不使用）。 */
 };
 
+/** @brief 2026 0x0206 伤害状态帧线格式（1 B）。 */
 struct RawHurtData2026
 {
-    uint8_t armor_id_and_reason;
+    uint8_t armor_id_and_reason; /**< [3:0] 装甲板 ID，[7:4] 扣血原因。 */
 };
 
+/** @brief 2026 0x0207 实时射击信息帧线格式（7 B）。 */
 struct RawShootData2026
 {
-    uint8_t bullet_type;
-    uint8_t shooter_number;
-    uint8_t launching_frequency;
-    float initial_speed;
+    uint8_t bullet_type;         /**< 弹丸类型。 */
+    uint8_t shooter_number;      /**< 发射机构编号。 */
+    uint8_t launching_frequency; /**< 射频，单位 Hz。 */
+    float initial_speed;         /**< 弹丸初速，单位 m/s。 */
 };
 
+/** @brief 2026 0x0208 允许发弹量与金币帧线格式（6 B）。 */
 struct RawProjectileAllowance2026
 {
-    uint16_t projectile_allowance_17mm;
-    uint16_t projectile_allowance_42mm;
-    uint16_t remaining_gold_coin;
+    uint16_t projectile_allowance_17mm; /**< 17mm 允许发弹量。 */
+    uint16_t projectile_allowance_42mm; /**< 42mm 允许发弹量（哨兵不使用）。 */
+    uint16_t remaining_gold_coin;       /**< 剩余金币数量。 */
 };
 
+/** @brief 2026 0x0209 机器人 RFID 模块状态帧线格式（5 B）。 */
 struct RawRfidStatus2026
 {
-    uint32_t rfid_status;
-    uint8_t rfid_status_2;
+    uint32_t rfid_status;  /**< 第一段 RFID 状态位域（bit 19 为己方补给区）。 */
+    uint8_t rfid_status_2; /**< 第二段 RFID 状态位域。 */
 };
 #pragma pack(pop)
 
@@ -112,24 +130,36 @@ static_assert(sizeof(RawShootData2026) == 7U, "2026 0x0207 must be 7 bytes");
 static_assert(sizeof(RawProjectileAllowance2026) == 6U, "2026 0x0208 must be 6 bytes");
 static_assert(sizeof(RawRfidStatus2026) == 5U, "2026 0x0209 must be 5 bytes");
 
-constexpr uint16_t kCmdGameStatus = 0x0001U;
-constexpr uint16_t kCmdGameRobotHp = 0x0003U;
-constexpr uint16_t kCmdEventData = 0x0101U;
-constexpr uint16_t kCmdRefereeWarning = 0x0104U;
-constexpr uint16_t kCmdRobotStatus = 0x0201U;
-constexpr uint16_t kCmdPowerHeatData = 0x0202U;
-constexpr uint16_t kCmdHurtData = 0x0206U;
-constexpr uint16_t kCmdShootData = 0x0207U;
-constexpr uint16_t kCmdProjectileAllowance = 0x0208U;
-constexpr uint16_t kCmdRfidStatus = 0x0209U;
-constexpr uint16_t kCmdRobotInteraction = 0x0301U;
-constexpr uint16_t kSubCmdRadarSingleTarget = 0x02A0U;
+constexpr uint16_t kCmdGameStatus = 0x0001U;          /**< 比赛状态命令 ID。 */
+constexpr uint16_t kCmdGameRobotHp = 0x0003U;         /**< 全场机器人血量命令 ID。 */
+constexpr uint16_t kCmdEventData = 0x0101U;           /**< 场地事件命令 ID。 */
+constexpr uint16_t kCmdRefereeWarning = 0x0104U;      /**< 裁判警告命令 ID。 */
+constexpr uint16_t kCmdRobotStatus = 0x0201U;         /**< 机器人性能体系命令 ID。 */
+constexpr uint16_t kCmdPowerHeatData = 0x0202U;       /**< 缓冲能量与枪口热量命令 ID。 */
+constexpr uint16_t kCmdHurtData = 0x0206U;            /**< 伤害事件命令 ID。 */
+constexpr uint16_t kCmdShootData = 0x0207U;           /**< 实时射击命令 ID。 */
+constexpr uint16_t kCmdProjectileAllowance = 0x0208U; /**< 允许发弹量命令 ID。 */
+constexpr uint16_t kCmdRfidStatus = 0x0209U;          /**< RFID 状态命令 ID。 */
+constexpr uint16_t kCmdRobotInteraction = 0x0301U;    /**< 机器人间交互命令 ID。 */
+constexpr uint16_t kSubCmdRadarSingleTarget = 0x02A0U; /**< 雷达单目标转发子命令 ID。 */
 
+/**
+ * @brief 将系统时间戳规整为非零值，避免 0 与“未发布”哨兵冲突。
+ * @param now_ms 原始毫秒时间戳。
+ * @return 非零时间戳（若输入为 0 则映射为 UINT32_MAX）。
+ */
 inline uint32_t NonZeroStamp(uint32_t now_ms)
 {
     return now_ms != 0U ? now_ms : UINT32_MAX;
 }
 
+/**
+ * @brief 统计指定阵营机器人数组的总血量与存活数量。
+ * @param hps 机器人血量数组首地址。
+ * @param count 数组元素个数。
+ * @param total_hp 输出参数，写入饱和钳位到 uint16_t 的总血量。
+ * @param alive_cnt 输出参数，写入血量大于 0 的存活机器人数量。
+ */
 void AccumulateTeamHp(const uint16_t *hps, size_t count, uint16_t &total_hp, uint8_t &alive_cnt)
 {
     uint32_t sum = 0U;

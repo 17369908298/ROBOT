@@ -38,16 +38,17 @@ struct HostStateUplinkFrame
     uint8_t task_state;
     uint16_t crc16;
 };
+/** @brief 云台 -> 上位机 10 B 纯语义状态帧（A5 13）Watch 镜像。 */
 struct HostSemanticUplinkFrame
 {
-    uint8_t header[2];
-    uint8_t match_and_situation;
-    uint8_t life_byte;
-    uint8_t perf_byte;
-    uint8_t pose_and_stance;
-    uint8_t action_hints;
-    uint8_t zone_hint;
-    uint16_t crc16;
+    uint8_t header[2];          /**< 固定帧头 {0xA5, 0x13}。 */
+    uint8_t match_and_situation; /**< [7:4] MatchPhase | [3:0] SituationState。 */
+    uint8_t life_byte;          /**< [7:4] LifeState  | [3:0] LifeFlag。 */
+    uint8_t perf_byte;          /**< [7:4] MobilityPerf | [3:0] FirepowerPerf。 */
+    uint8_t pose_and_stance;    /**< [7:4] StanceState | bit3 nav_debug | bit2 nav_allowed | [1:0] pose_state。 */
+    uint8_t action_hints;       /**< 行动导向提示位（见 ActionHint）。 */
+    uint8_t zone_hint;          /**< [7:6] 逆风档 | [5:4] 己方占区数 | [3:2] 动作提示 | [1:0] 人数态势。 */
+    uint16_t crc16;             /**< CRC-16/MODBUS 校验码（覆盖偏移 0..7）。 */
 };
 struct HostRadarWatchPayload
 {

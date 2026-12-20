@@ -450,11 +450,16 @@ bool BoardRxErrorFromISR(UART_HandleTypeDef *handle)
     return true;
 }
 
+/**
+ * @brief 注册 BoardRun 每次排空板间接收后执行的回调。
+ * @param callback 回调函数指针；为 nullptr 时不调用。
+ */
 void BoardSetIdleCallback(void (*callback)())
 {
     idle_callback = callback;
 }
 
+/** @brief 若板间任务句柄已就绪，则从 ISR 发起任务通知唤醒。 */
 void BoardNotifyFromISR()
 {
     if (link_task)

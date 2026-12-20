@@ -1,3 +1,8 @@
+/**
+ * @file decision_test.cpp
+ * @brief 哨兵纯语义状态机（MatchPhase / LifeState / MobilityPerf / FirepowerPerf / SituationState）主机单元测试。
+ */
+
 #include "decision/decision_config.hpp"
 #include "decision/decision_types.hpp"
 #include "decision/referee_canonical.hpp"
@@ -12,6 +17,11 @@ using namespace Sentry::Decision;
 
 int failures = 0;
 
+/**
+ * @brief 断言测试条件并在失败时打印错误原因与累计失败数。
+ * @param cond 待校验的布尔条件。
+ * @param msg 断言失败时输出的问题描述字符串。
+ */
 void Check(bool cond, const char *msg)
 {
     if (!cond)
@@ -21,6 +31,12 @@ void Check(bool cond, const char *msg)
     }
 }
 
+/**
+ * @brief 构造比赛进行中且本机健康的默认 RefereeCanonical 测试输入。
+ * @param now 统一写入各通道的当前毫秒时间戳。
+ * @param remain_s 当前阶段剩余秒数，默认 200 s（处于 MIDGAME）。
+ * @return 初始化完成的 RefereeCanonical 副本。
+ */
 RefereeCanonical MakeBasePlayingRef(uint32_t now, uint16_t remain_s = 200U)
 {
     RefereeCanonical ref{};
@@ -56,6 +72,11 @@ RefereeCanonical MakeBasePlayingRef(uint32_t now, uint16_t remain_s = 200U)
     return ref;
 }
 
+/**
+ * @brief 构造四轮在线且已获自动导航授权的底盘健康快照。
+ * @param nav_debug 是否置位导航调试模式标志。
+ * @return 初始化完成的 ChassisHealthSnapshot 副本。
+ */
 ChassisHealthSnapshot MakeHealthyChassis(bool nav_debug = false)
 {
     ChassisHealthSnapshot ch{};
@@ -66,6 +87,10 @@ ChassisHealthSnapshot MakeHealthyChassis(bool nav_debug = false)
     return ch;
 }
 
+/**
+ * @brief 构造摩擦轮/拨盘全部在线且热量正常的发射机构健康快照。
+ * @return 初始化完成的 LocalShooterHealth 副本。
+ */
 LocalShooterHealth MakeHealthyShooter()
 {
     LocalShooterHealth sh{};
@@ -79,6 +104,7 @@ LocalShooterHealth MakeHealthyShooter()
     return sh;
 }
 
+/** @brief 测试比赛阶段切换及 nav_debug 无裁判联调如实上报口径。 */
 void TestMatchPhaseAndDebug()
 {
     ChassisDecisionEvaluator eval;
@@ -109,6 +135,7 @@ void TestMatchPhaseAndDebug()
     Check(b.match_phase() == MatchPhase::ENDED, "ENDED phase");
 }
 
+/** @brief 测试生命状态滞回、3 条件复活虚弱锁存/解除与红牌罚下锁存。 */
 void TestLifeHysteresisAndReviveWeakened()
 {
     ChassisDecisionEvaluator eval;
@@ -203,6 +230,7 @@ void TestLifeHysteresisAndReviveWeakened()
     Check(b.life_state() == LifeState::EJECTED, "red card -> EJECTED");
 }
 
+/** @brief 测试机动性能滞回、火力性能融合、无弹禁发、硬件故障与板间断联。 */
 void TestMobilityAndFirepower()
 {
     ChassisDecisionEvaluator eval;
@@ -301,6 +329,7 @@ void TestMobilityAndFirepower()
           "chassis link lost -> UNKNOWN");
 }
 
+/** @brief 测试局势评估优先级、zone_hint 位编码及 A5 13 帧 Golden CRC 向量。 */
 void TestSituationAndFrameCrc()
 {
     ChassisDecisionEvaluator eval;
@@ -343,6 +372,10 @@ void TestSituationAndFrameCrc()
 }
 } // namespace
 
+/**
+ * @brief 主机测试入口，依次执行各状态机与协议封包测试用例。
+ * @return 全部通过返回 0，否则返回 1。
+ */
 int main()
 {
     TestMatchPhaseAndDebug();

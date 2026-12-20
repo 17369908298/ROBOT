@@ -11,7 +11,7 @@
 ChassisCmd chassis_cmd;
 ChassisCtrl chassis_ctrl;
 ChassisOdom chassis_odom;
-Sentry::Decision::ChassisDecisionEvaluator decision_evaluator;
+Sentry::Decision::ChassisDecisionEvaluator decision_evaluator; /**< 底盘侧语义状态翻译器实例。 */
 
 extern "C" void control_task(void *)
 {

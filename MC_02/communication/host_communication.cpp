@@ -177,6 +177,13 @@ void Consume()
         }
     }
 }
+/**
+ * @brief 在 USB 上行发送前就地融合底盘语义摘要与云台/发射健康，发送 10 B 纯语义帧 A5 13。
+ *
+ * 载荷变化时立即发送；状态稳定时每 50 ms（20 Hz）发送一次保活。
+ * @param now 当前云台本地毫秒时间戳。
+ * @return 成功提交 USB CDC 发送时返回 true；未到期或发送忙/失败返回 false。
+ */
 bool SendSemanticState(uint32_t now)
 {
     const auto bridge = sentry_data.decision_bridge.read();

@@ -36,7 +36,10 @@ class ChassisCtrl
      */
     OnmiChassisMode mode() const { return mode_fsm_.state(); }
 
-    /** @brief 获取当前处于硬离线状态的轮电机数量。 */
+    /**
+     * @brief 获取当前处于硬离线状态的轮电机数量。
+     * @return 硬离线轮数（范围 0..4）。
+     */
     std::uint8_t offline_wheel_count() const
     {
         std::uint8_t count = 0U;

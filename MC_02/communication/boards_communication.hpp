@@ -25,7 +25,13 @@ struct BoardLinkStats
 
 extern volatile BoardLinkStats board_link_stats;
 void BoardRun(HAL::UART::IUartDevice &device);
+/**
+ * @brief 注册板间任务主循环每次收发后调用的空闲回调。
+ * @param callback 回调函数指针；传 nullptr 表示取消注册。
+ */
 void BoardSetIdleCallback(void (*callback)());
+
+/** @brief 从中断上下文唤醒板间通信任务，加速处理刚入环的外部串口数据。 */
 void BoardNotifyFromISR();
 bool BoardRxEventFromISR(UART_HandleTypeDef *uart);
 bool BoardRxErrorFromISR(UART_HandleTypeDef *uart);

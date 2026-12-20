@@ -608,9 +608,9 @@ struct RobotState
     Snapshot<App::Chassis::GimbalMotionGate> motion_gate;
     Snapshot<App::Chassis::ChassisMotionCommand> motion_command;
     Snapshot<Sentry::RefereeData> referee;
-    Snapshot<Sentry::Decision::ChassisDecisionBridge> decision_bridge;
-    Snapshot<Sentry::Decision::LocalShooterAmmo> shooter_ammo;
-    Snapshot<Sentry::Decision::LocalShooterHealth> shooter_health;
+    Snapshot<Sentry::Decision::ChassisDecisionBridge> decision_bridge; /**< 接收自底盘的 20 B 决策桥接快照。 */
+    Snapshot<Sentry::Decision::LocalShooterAmmo> shooter_ammo; /**< A5 32 透明回填的允许发弹量快照。 */
+    Snapshot<Sentry::Decision::LocalShooterHealth> shooter_health; /**< 本地发射机构健康快照。 */
     Snapshot<Sentry::RefereeRadarTarget> radar;
     SeqlockSnapshot<Sentry::MotorFeedback> base_fb;
     Snapshot<Sentry::DMMotorStatus> base_status;
