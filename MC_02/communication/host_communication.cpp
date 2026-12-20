@@ -1,5 +1,6 @@
 #include "host_communication.hpp"
 #include "robot_data.hpp"
+#include "vision_protocol.hpp"
 #include "wire_protocol.hpp"
 #include "RtosTask/robot_config.hpp"
 #include "RtosTask/rtos_perf.hpp"
@@ -18,7 +19,7 @@ HostLinkStats host_link_stats{};
 namespace
 {
 
-uint8_t ring[1024]{}, frame[48]{}, tx[48]{};
+uint8_t ring[1024]{}, frame[64]{}, tx[64]{};
 volatile uint16_t head = 0, tail = 0;
 volatile bool overflow = false;
 volatile bool session_reset = false;
@@ -45,7 +46,7 @@ class UsbIrqGuard
 };
 uint8_t next_tx = 0;
 size_t collected = 0;
-uint32_t last_vis_tx = 0, last_nav_tx = 0;
+uint32_t last_vis_a_tx = 0, last_vis_b_tx = 0, last_nav_tx = 0;
 uint32_t last_state_tx = 0;
 uint8_t last_pose = UINT8_MAX, last_task = UINT8_MAX;
 float ReadFloat(const uint8_t *p)
@@ -87,14 +88,14 @@ void Consume()
                 poly = 0xa001;
             }
         }
-        else if (frame[0] == 0x53)
+        else if (frame[0] == kVisionHead0)
         {
             if (collected < 2)
                 return;
-            if (frame[1] == 0x50)
+            if (frame[1] == kVisionHead1)
             {
-                expected = 29;
-                poly = 0x8408;
+                expected = kVisionDownlinkFrameSize;
+                poly = kVisionCrcPoly;
             }
         }
         if (expected && collected < expected)
@@ -133,26 +134,30 @@ void Consume()
                         host_downlink_watch.rx_timestamp_ms[0] = tick;
                     }
                 }
-                else if (FiniteFloats(frame + 3, 6))
+                else
                 {
-                    App::Vision::VisionControlRequest r{};
-                    r.control_mode = frame[2] <= 2 ? frame[2] : 0;
-                    r.vis_ready = r.control_mode >= 1;
-                    r.fire = r.control_mode == 2;
-                    r.yaw_angle_rad = ReadFloat(frame + 3);
-                    r.yaw_speed_radps = ReadFloat(frame + 7);
-                    r.yaw_accel_radps2 = ReadFloat(frame + 11);
-                    r.pitch_angle_rad = ReadFloat(frame + 15);
-                    r.pitch_speed_radps = ReadFloat(frame + 19);
-                    r.pitch_accel_radps2 = ReadFloat(frame + 23);
-                    const auto tick = HAL_GetTick();
-                    r.timestamp = tick != 0U ? tick : UINT32_MAX;
-                    sentry_data.vision.publish(r);
-                    RtosPerf::RecordVisionPublished(RtosPerf::NowCycles());
-                    memcpy(&host_downlink_watch.vision, frame, sizeof(host_downlink_watch.vision));
-                    ++host_downlink_watch.rx_frames[2];
-                    host_downlink_watch.rx_timestamp_ms[2] = r.timestamp;
-                    host_downlink_watch.effective_vision_mode = r.control_mode;
+                    VisionDownlinkCommand cmd{};
+                    if (DecodeVisionDownlinkFrame(frame, cmd))
+                    {
+                        App::Vision::VisionControlRequest r{};
+                        r.control_mode = cmd.effective_mode;
+                        r.vis_ready = r.control_mode >= 1U;
+                        r.fire = r.control_mode == 2U;
+                        r.yaw_angle_rad = cmd.yaw;
+                        r.yaw_speed_radps = cmd.yaw_vel;
+                        r.yaw_accel_radps2 = cmd.yaw_acc;
+                        r.pitch_angle_rad = cmd.pitch;
+                        r.pitch_speed_radps = cmd.pitch_vel;
+                        r.pitch_accel_radps2 = cmd.pitch_acc;
+                        const auto tick = HAL_GetTick();
+                        r.timestamp = tick != 0U ? tick : UINT32_MAX;
+                        sentry_data.vision.publish(r);
+                        RtosPerf::RecordVisionPublished(RtosPerf::NowCycles());
+                        memcpy(&host_downlink_watch.vision, frame, sizeof(host_downlink_watch.vision));
+                        ++host_downlink_watch.rx_frames[2];
+                        host_downlink_watch.rx_timestamp_ms[2] = r.timestamp;
+                        host_downlink_watch.effective_vision_mode = r.control_mode;
+                    }
                 }
             }
             collected -= expected;
@@ -198,37 +203,93 @@ bool SendState(uint32_t now)
     host_uplink_watch.tx_timestamp_ms[0] = now;
     return true;
 }
-bool SendVision(uint32_t now)
+bool SendVisionA(uint32_t now)
 {
+    // A 包（47B）：小云台姿态与原控制反馈；按方案 A 独立标记 status 有效位，离线时无效组清零照常发包。
     const auto imu = sentry_data.main_imu.read();
-    if (!imu.is_online(100))
-        return false;
-    for (float f : imu.quaternion)
-        if (!std::isfinite(f))
-            return false;
-    if (!std::isfinite(imu.angle_deg[1]) || !std::isfinite(imu.angle_deg[2]) ||
-        !std::isfinite(imu.gyro_dps[0]) || !std::isfinite(imu.gyro_dps[2]))
-        return false;
-    // 上行视觉帧发送弧度制角速度，四元数沿用 IMU 原始值。
-    memset(tx, 0, 43);
-    tx[0] = 0x53;
-    tx[1] = 0x50;
-    memcpy(tx + 3, imu.quaternion, 16);
-    PutFloat(tx + 19, Sentry::Utils::normalize_angle(Sentry::Utils::deg_to_rad(imu.angle_deg[2])));
-    PutFloat(tx + 23, Sentry::Utils::deg_to_rad(imu.gyro_dps[2]));
-    PutFloat(tx + 27, Sentry::Utils::deg_to_rad(imu.angle_deg[1]));
-    PutFloat(tx + 31, Sentry::Utils::deg_to_rad(imu.gyro_dps[0]));
-    PutFloat(tx + 35, 20.0f);
-    WriteU16(tx + 41, Crc16Reflected(tx, 41, 0x8408));
-    if (CDC_Transmit_HS(tx, 43) != USBD_OK)
+    const bool imu_online = imu.is_online(100);
+
+    VisionAPayload payload{};
+    payload.mode = vision_cfg::default_mode;
+
+    if (imu_online && IsValidQuaternion(imu.quaternion))
+    {
+        memcpy(payload.small_q, imu.quaternion, sizeof(payload.small_q));
+        payload.status |= kVisionAStatusSmallQ;
+    }
+
+    if (imu_online && std::isfinite(imu.angle_deg[1]) && std::isfinite(imu.angle_deg[2]) &&
+        std::isfinite(imu.gyro_dps[0]) && std::isfinite(imu.gyro_dps[2]))
+    {
+        // 沿用现有串口字段：弧度制小云台 IMU 欧拉角与角速度。
+        payload.yaw = Sentry::Utils::normalize_angle(Sentry::Utils::deg_to_rad(imu.angle_deg[2]));
+        payload.yaw_vel = Sentry::Utils::deg_to_rad(imu.gyro_dps[2]);
+        payload.pitch = Sentry::Utils::deg_to_rad(imu.angle_deg[1]);
+        payload.pitch_vel = Sentry::Utils::deg_to_rad(imu.gyro_dps[0]);
+        payload.status |= kVisionAStatusSmallPose;
+    }
+
+    if (std::isfinite(vision_cfg::default_bullet_speed_mps) &&
+        vision_cfg::default_bullet_speed_mps > 0.0f)
+    {
+        payload.bullet_speed = vision_cfg::default_bullet_speed_mps;
+        payload.status |= kVisionAStatusBulletSpeed;
+    }
+
+    const uint32_t tx_ms = HAL_GetTick();
+    payload.mcu_tx_ms = tx_ms;
+    EncodeVisionAFrame(payload, tx);
+    if (CDC_Transmit_HS(tx, kVisionAFrameSize) != USBD_OK)
     {
         ++host_link_stats.tx_failures;
         return false;
     }
-    last_vis_tx = now;
-    memcpy(&host_uplink_watch.vision, tx, sizeof(host_uplink_watch.vision));
+    last_vis_a_tx = now;
+    memcpy(&host_uplink_watch.vision_a, tx, sizeof(host_uplink_watch.vision_a));
     ++host_uplink_watch.tx_frames[2];
-    host_uplink_watch.tx_timestamp_ms[2] = now;
+    host_uplink_watch.tx_timestamp_ms[2] = tx_ms;
+    return true;
+}
+bool SendVisionB(uint32_t now)
+{
+    // B 包（58B）：大 yaw HI12（角速度 rad/s、加速度 m/s²）与大 yaw 编码器（相对底盘零位包角 [-pi, pi)）。
+    const auto big_imu = sentry_data.big_imu.read();
+    const auto base_fb = sentry_data.base_fb.read();
+
+    VisionBPayload payload{};
+    if (big_imu.is_online(100) && IsValidQuaternion(big_imu.quaternion) &&
+        IsFiniteF32Array(big_imu.gyro_dps, 3U) && IsFiniteF32Array(big_imu.acc_mss, 3U))
+    {
+        memcpy(payload.big_q, big_imu.quaternion, sizeof(payload.big_q));
+        for (size_t i = 0; i < 3U; ++i)
+        {
+            payload.big_gyro[i] = Sentry::Utils::deg_to_rad(big_imu.gyro_dps[i]);
+            payload.big_acc[i] = big_imu.acc_mss[i];
+        }
+        payload.status |= kVisionBStatusBigImu;
+    }
+
+    if (base_fb.is_online(100) && std::isfinite(base_fb.output_angle_rad) &&
+        std::isfinite(base_fb.output_speed_radps))
+    {
+        payload.big_yaw = Sentry::Utils::normalize_angle(
+            nav_cfg::gimbal_yaw_sign * (base_fb.output_angle_rad - nav_cfg::gimbal_yaw_zero_rad));
+        payload.big_yaw_vel = nav_cfg::gimbal_yaw_sign * base_fb.output_speed_radps;
+        payload.status |= kVisionBStatusBigEncoder;
+    }
+
+    const uint32_t tx_ms = HAL_GetTick();
+    payload.mcu_tx_ms = tx_ms;
+    EncodeVisionBFrame(payload, tx);
+    if (CDC_Transmit_HS(tx, kVisionBFrameSize) != USBD_OK)
+    {
+        ++host_link_stats.tx_failures;
+        return false;
+    }
+    last_vis_b_tx = now;
+    memcpy(&host_uplink_watch.vision_b, tx, sizeof(host_uplink_watch.vision_b));
+    ++host_uplink_watch.tx_frames[3];
+    host_uplink_watch.tx_timestamp_ms[3] = tx_ms;
     return true;
 }
 bool SendNavigation(uint32_t now)
@@ -336,6 +397,17 @@ void HostUpdate()
     {
         last_pose = last_task = UINT8_MAX;
         next_tx = 0;
+        if (configured)
+        {
+            const uint32_t init_now = HAL_GetTick();
+            last_nav_tx = init_now - 10U;
+            last_vis_a_tx = init_now - vision_cfg::frame_a_period_ms;
+            const uint32_t b_offset =
+                vision_cfg::frame_b_phase_offset_ms < vision_cfg::frame_b_period_ms
+                    ? vision_cfg::frame_b_phase_offset_ms
+                    : 0U;
+            last_vis_b_tx = init_now - vision_cfg::frame_b_period_ms + b_offset;
+        }
         usb_configured = configured;
     }
     if (!configured)
@@ -368,14 +440,23 @@ void HostUpdate()
         ++host_link_stats.tx_busy;
         return;
     }
-    // 轮询三个发送流，连续状态变化也不能饿死导航或视觉。忙时不改 TX 缓冲。
-    for (uint8_t offset = 0; offset < 3; ++offset)
+    // 轮询四个发送流（状态 / 导航 / 视觉 A / 视觉 B），A 包优先级高于 B 包且不饿死状态与导航。
+    const bool nav_due = now - last_nav_tx >= 10U;
+    const bool vis_a_due = now - last_vis_a_tx >= vision_cfg::frame_a_period_ms;
+    const bool vis_b_due = now - last_vis_b_tx >= vision_cfg::frame_b_period_ms;
+    for (uint8_t offset = 0; offset < 4; ++offset)
     {
-        const auto stream = uint8_t((next_tx + offset) % 3);
-        const uint32_t previous = stream == 0 ? last_state_tx : stream == 1 ? last_nav_tx : last_vis_tx;
-        const bool sent = stream == 0 ? SendState(now)
-                          : stream == 1 ? (now - last_nav_tx >= 10 && SendNavigation(now))
-                                        : (now - last_vis_tx >= 2 && SendVision(now));
+        const auto stream = uint8_t((next_tx + offset) % 4);
+        if (stream == 3U && vis_a_due)
+            continue;
+        const uint32_t previous = stream == 0U ? last_state_tx
+                                  : stream == 1U ? last_nav_tx
+                                  : stream == 2U ? last_vis_a_tx
+                                                 : last_vis_b_tx;
+        const bool sent = stream == 0U ? SendState(now)
+                          : stream == 1U ? (nav_due && SendNavigation(now))
+                          : stream == 2U ? (vis_a_due && SendVisionA(now))
+                                         : (vis_b_due && SendVisionB(now));
         if (sent)
         {
             auto &count = host_link_stats.tx_frames[stream];
@@ -383,7 +464,7 @@ void HostUpdate()
             if (count && now - previous > maximum)
                 maximum = now - previous;
             ++count;
-            next_tx = uint8_t((stream + 1) % 3);
+            next_tx = uint8_t((stream + 1U) % 4U);
             return;
         }
         if (!HostTxReady())

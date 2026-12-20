@@ -19,7 +19,8 @@ namespace BSP::IMU
              * @param huart UART句柄，用于与IMU传感器通信
              */
             HI12_float() 
-                : offset(6), acc{0}, gyro{0}, angle{0}, quaternion{0}, last_angle(0), add_angle(0), rx_buffer{0}, rx_size(0)
+                : offset(6), acc{0}, gyro{0}, angle{0}, quaternion{0}, last_angle(0), add_angle(0),
+                  system_time_ms(0U), temperature_c(0), rx_buffer{0}, rx_size(0)
             {
             }
 
@@ -70,6 +71,12 @@ namespace BSP::IMU
         private:
             void ParseFrame(uint8_t *pData)
             {
+                    if (pData[offset] == 0x91U)
+                    {
+                        temperature_c = static_cast<int8_t>(pData[offset + 3]);
+                        memcpy(&system_time_ms, pData + offset + 8, sizeof(system_time_ms));
+                    }
+
                     // 解析加速度数据 (单位: g)
                     acc[0] = this->R4(pData+offset+12);
                     acc[1] = this->R4(pData+offset+16);
@@ -184,6 +191,22 @@ namespace BSP::IMU
 
                 return this->add_angle;
             }
+            /**
+             * @brief 获取 HI12 0x91 帧内系统时间戳 (单位: ms)
+             */
+            uint32_t GetSystemTimeMs() const
+            {
+                return system_time_ms;
+            }
+
+            /**
+             * @brief 获取 HI12 0x91 帧内温度 (单位: °C)
+             */
+            float GetTemperature() const
+            {
+                return static_cast<float>(temperature_c);
+            }
+
         private:
             int offset;              ///< 数据偏移量
             float acc[3];            ///< 加速度数据 [x, y, z]
@@ -192,6 +215,8 @@ namespace BSP::IMU
             float quaternion[4];     ///< 四元数数据 [w, x, y, z]
             float last_angle;
             float add_angle;
+            uint32_t system_time_ms; ///< HI12 内部系统时间戳 (ms, 小端)
+            int8_t temperature_c;    ///< HI12 内部温度 (°C)
             uint8_t rx_buffer[82];   ///< 跨接收回调保存未完成帧。
             uint16_t rx_size;
     };

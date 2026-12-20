@@ -21,7 +21,7 @@ struct HostPoseDownlinkFrame
 };
 struct HostVisionDownlinkFrame
 {
-    uint8_t header[2];
+    uint8_t header[2]; // 'R', 'M' (0x52, 0x4D)
     uint8_t control_mode;
     float yaw_angle_rad;
     float yaw_speed_radps;
@@ -64,17 +64,32 @@ struct HostNavigationUplinkFrame
     HostRadarWatchPayload radar;
     uint16_t crc16;
 };
-struct HostVisionUplinkFrame
+struct HostVisionAUplinkFrame
 {
-    uint8_t header[2];
-    uint8_t control_mode;
-    float quaternion[4]; // w, x, y, z
+    uint8_t header[2]; // 'R', 'M'
+    uint8_t type;      // 0x01
+    uint32_t mcu_tx_ms;
+    uint8_t mode;
+    uint8_t status;
+    float small_q[4]; // w, x, y, z
     float yaw_angle_rad;
     float yaw_speed_radps;
     float pitch_angle_rad;
     float pitch_speed_radps;
     float bullet_speed_mps;
-    uint16_t bullet_count;
+    uint16_t crc16;
+};
+struct HostVisionBUplinkFrame
+{
+    uint8_t header[2]; // 'R', 'M'
+    uint8_t type;      // 0x02
+    uint32_t mcu_tx_ms;
+    uint8_t status;
+    float big_q[4];    // w, x, y, z
+    float big_gyro[3]; // x, y, z (rad/s)
+    float big_acc[3];  // x, y, z (m/s^2)
+    float big_yaw_rad;
+    float big_yaw_speed_radps;
     uint16_t crc16;
 };
 #pragma pack(pop)
@@ -85,8 +100,23 @@ static_assert(sizeof(HostStateUplinkFrame) == 6 && offsetof(HostStateUplinkFrame
 static_assert(sizeof(HostRadarWatchPayload) == 16);
 static_assert(sizeof(HostNavigationUplinkFrame) == 48 && offsetof(HostNavigationUplinkFrame, radar) == 30 &&
               offsetof(HostNavigationUplinkFrame, crc16) == 46);
-static_assert(sizeof(HostVisionUplinkFrame) == 43 && offsetof(HostVisionUplinkFrame, yaw_angle_rad) == 19 &&
-              offsetof(HostVisionUplinkFrame, crc16) == 41);
+static_assert(sizeof(HostVisionAUplinkFrame) == 47 && offsetof(HostVisionAUplinkFrame, type) == 2 &&
+              offsetof(HostVisionAUplinkFrame, mcu_tx_ms) == 3 &&
+              offsetof(HostVisionAUplinkFrame, mode) == 7 &&
+              offsetof(HostVisionAUplinkFrame, status) == 8 &&
+              offsetof(HostVisionAUplinkFrame, small_q) == 9 &&
+              offsetof(HostVisionAUplinkFrame, yaw_angle_rad) == 25 &&
+              offsetof(HostVisionAUplinkFrame, bullet_speed_mps) == 41 &&
+              offsetof(HostVisionAUplinkFrame, crc16) == 45);
+static_assert(sizeof(HostVisionBUplinkFrame) == 58 && offsetof(HostVisionBUplinkFrame, type) == 2 &&
+              offsetof(HostVisionBUplinkFrame, mcu_tx_ms) == 3 &&
+              offsetof(HostVisionBUplinkFrame, status) == 7 &&
+              offsetof(HostVisionBUplinkFrame, big_q) == 8 &&
+              offsetof(HostVisionBUplinkFrame, big_gyro) == 24 &&
+              offsetof(HostVisionBUplinkFrame, big_acc) == 36 &&
+              offsetof(HostVisionBUplinkFrame, big_yaw_rad) == 48 &&
+              offsetof(HostVisionBUplinkFrame, big_yaw_speed_radps) == 52 &&
+              offsetof(HostVisionBUplinkFrame, crc16) == 56);
 
 // 下行：上位机 -> 云台。仅在 CRC 和载荷检查通过并发布指令后更新。
 struct HostDownlinkWatch
@@ -103,15 +133,16 @@ struct HostUplinkWatch
 {
     HostStateUplinkFrame state{};
     HostNavigationUplinkFrame navigation{};
-    HostVisionUplinkFrame vision{};
-    uint32_t tx_frames[3]{};       // state / navigation / vision
-    uint32_t tx_timestamp_ms[3]{}; // 本地提交时间，不代表上位机已收到
+    HostVisionAUplinkFrame vision_a{};
+    HostVisionBUplinkFrame vision_b{};
+    uint32_t tx_frames[4]{};       // state / navigation / vision_a / vision_b
+    uint32_t tx_timestamp_ms[4]{}; // 本地提交时间，不代表上位机已收到
 };
 // 两个镜像保留历史最近一帧，断线/超时不清零；有效期仍由控制层判断。
 struct HostLinkStats
 {
-    uint32_t tx_frames[3]{}; // state / navigation / vision
-    uint32_t tx_max_interval_ms[3]{};
+    uint32_t tx_frames[4]{}; // state / navigation / vision_a / vision_b
+    uint32_t tx_max_interval_ms[4]{};
     uint32_t tx_busy{};
     uint32_t tx_failures{};
 };
