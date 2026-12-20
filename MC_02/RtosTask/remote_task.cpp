@@ -121,7 +121,8 @@ void PublishImuIfUpdated(BSP::IMU::HI12_float &sensor, Sentry::Snapshot<Sentry::
         value.gyro_dps[i] = sensor.GetGyro(i);
         // HI12 加速度以 g 输出，在发布公共数据前换算为 m/s²。
         value.acc_mss[i] = sensor.GetAcc(i) * 9.80665f;
-        if (!std::isfinite(value.angle_deg[i]) || !std::isfinite(value.gyro_dps[i]))
+        if (!std::isfinite(value.angle_deg[i]) || !std::isfinite(value.gyro_dps[i]) ||
+            !std::isfinite(value.acc_mss[i]))
             return;
     }
     for (int i = 0; i < 4; ++i)
@@ -130,6 +131,8 @@ void PublishImuIfUpdated(BSP::IMU::HI12_float &sensor, Sentry::Snapshot<Sentry::
         if (!std::isfinite(value.quaternion[i]))
             return;
     }
+    value.temperature_c = sensor.GetTemperature();
+    value.sensor_timestamp_ms = sensor.GetSystemTimeMs();
     value.timestamp = tick;
     channel.publish(value);
 }
@@ -274,11 +277,11 @@ extern "C" void remote_task(void *)
     configASSERT(created == pdPASS);
     RtosPerf::RegisterBoardLinkHandle(board_handle);
 
-    RtosPerf::TaskScopeTimer perf_timer(rtos_perf_host_comm, 2000U);
-    // USB 下行由 OTG_HS ISR 事件唤醒立即解析；上行帧仍由 HostUpdate 内部按时间戳节拍发送。
+    RtosPerf::TaskScopeTimer perf_timer(rtos_perf_host_comm, 1000U);
+    // USB 下行由 OTG_HS ISR 事件唤醒立即解析；上行帧仍由 HostUpdate 内部按 1 ms 节拍调度发送。
     for (;;)
     {
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2));
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1));
         const std::uint32_t start_cycles = perf_timer.begin();
         Communication::HostUpdate();
         perf_timer.end(start_cycles);

@@ -39,24 +39,31 @@ def pose_frame(target):
 
 
 class Stream:
-    """Demultiplex vehicle-to-host A5 01/12 and unmodified 53 50 vision."""
+    """Demultiplex vehicle-to-host A5 01/12 and RM 01/02 vision frames."""
     def __init__(self):
         self.buffer = bytearray()
 
     def feed(self, data):
         self.buffer.extend(data)
         output = []
-        lengths = {b'\xa5\x01': 48, b'\xa5\x12': 6, b'SP': 43}
+        lengths = {b'\xa5\x01': 48, b'\xa5\x12': 6}
+        rm_lengths = {1: 47, 2: 58}
         while len(self.buffer) >= 2:
             header = bytes(self.buffer[:2])
-            size = lengths.get(header)
+            if header == b'RM':
+                if len(self.buffer) < 3:
+                    break
+                size = rm_lengths.get(self.buffer[2])
+                poly = 0x8408
+            else:
+                size = lengths.get(header)
+                poly = 0xA001
             if size is None:
                 del self.buffer[0]
                 continue
             if len(self.buffer) < size:
                 break
             packet = bytes(self.buffer[:size])
-            poly = 0x8408 if header == b'SP' else 0xA001
             if crc16(packet[:-2], poly) != struct.unpack('<H', packet[-2:])[0]:
                 del self.buffer[0]
                 continue
