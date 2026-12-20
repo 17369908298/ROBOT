@@ -1,5 +1,7 @@
 #pragma once
 #include "main.h"
+#include "../../shared/decision/decision_types.hpp"
+#include "../../shared/decision/referee_canonical.hpp"
 #include "../../shared/sentry_fsm.hpp"
 #include <cstdint>
 #include <cstddef>
@@ -549,6 +551,8 @@ struct RobotState
     Snapshot<App::Chassis::GimbalYawJointFeedback> yaw_joint;
     Snapshot<App::Chassis::ChassisMotionCommand> motion_command;
     Snapshot<Sentry::RefereeData> referee;
+    Snapshot<Sentry::RefereeCanonical> referee_canonical;
+    Snapshot<Sentry::Decision::ChassisDecisionBridge> decision_bridge;
     Snapshot<RefereeMatchData> referee_match;
     Snapshot<TaskStatus> match_task;
     Snapshot<Sentry::RefereeRadarTarget> radar;

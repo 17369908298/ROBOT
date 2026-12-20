@@ -132,12 +132,16 @@ void ChassisCtrl::read_wheel_feedback(Inputs &in)
  */
 void ChassisCtrl::update_power_budget(std::uint32_t now)
 {
-    const Sentry::RefereeData referee = sentry_data.referee.read();
-    power_strategy_.UpdateReferee(now, referee.online(chassis_cfg::chassis.power.referee_timeout_ms),
-                                  referee.robot_status_count, referee.power_heat_count,
-                                  static_cast<float>(referee.status.chassis_power_limit),
-                                  static_cast<float>(referee.power.buffer_energy),
-                                  referee.status.power_management_chassis_output != 0U);
+    const Sentry::RefereeCanonical ref = sentry_data.referee_canonical.read();
+    const bool vitals_fresh =
+        Sentry::TimestampFresh(now, ref.vitals.timestamp, chassis_cfg::chassis.power.referee_timeout_ms);
+    const bool power_heat_fresh =
+        Sentry::TimestampFresh(now, ref.power_heat.timestamp, chassis_cfg::chassis.power.referee_timeout_ms);
+    power_strategy_.UpdateReferee(now, vitals_fresh || power_heat_fresh,
+                                  ref.vitals.seq, ref.power_heat.seq,
+                                  static_cast<float>(ref.vitals.chassis_power_limit_w),
+                                  static_cast<float>(ref.power_heat.buffer_energy_j),
+                                  ref.vitals.power_chassis_on);
     power_output_allowed_ =
         !chassis_cfg::chassis.power.enabled || power_strategy_.GetInputLimit() > 0.0f;
 }

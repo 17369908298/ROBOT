@@ -756,9 +756,19 @@
               <FilePath>..\..\shared\boards_communication.cpp</FilePath>
             </File>
             <File>
-              <FileName>referee_communication.cpp</FileName>
+              <FileName>referee_transport.cpp</FileName>
               <FileType>8</FileType>
-              <FilePath>..\communication\referee_communication.cpp</FilePath>
+              <FilePath>..\communication\referee_transport.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>referee_protocol.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\communication\referee_protocol.cpp</FilePath>
+            </File>
+            <File>
+              <FileName>state_evaluator.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>..\..\shared\decision\state_evaluator.cpp</FilePath>
             </File>
             <File>
               <FileName>robot_state.cpp</FileName>

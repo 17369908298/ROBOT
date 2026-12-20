@@ -2,6 +2,8 @@
 #include "robot_data.hpp"
 #include "vision_protocol.hpp"
 #include "wire_protocol.hpp"
+#include "../../shared/decision/decision_config.hpp"
+#include "../../shared/decision/state_evaluator.hpp"
 #include "RtosTask/robot_config.hpp"
 #include "RtosTask/rtos_perf.hpp"
 #include "FreeRTOS.h"
@@ -48,7 +50,12 @@ uint8_t next_tx = 0;
 size_t collected = 0;
 uint32_t last_vis_a_tx = 0, last_vis_b_tx = 0, last_nav_tx = 0;
 uint32_t last_state_tx = 0;
+uint32_t last_semantic_tx = 0;
 uint8_t last_pose = UINT8_MAX, last_task = UINT8_MAX;
+uint8_t last_semantic_payload[6]{};
+bool semantic_sent_once = false;
+constexpr bool kEnableLegacyA512 = true;
+Sentry::Decision::GimbalDecisionAggregator decision_aggregator{};
 float ReadFloat(const uint8_t *p)
 {
     float f;
@@ -170,8 +177,57 @@ void Consume()
         }
     }
 }
+bool SendSemanticState(uint32_t now)
+{
+    const auto bridge = sentry_data.decision_bridge.read();
+    const auto shooter = sentry_data.shooter_health.read();
+    const auto transform_state = sentry_data.motion_gate.read().state;
+    const auto vision = sentry_data.vision.read();
+
+    const bool chassis_link_ok =
+        Sentry::TimestampFresh(now, bridge.timestamp,
+                               Sentry::Decision::kDefaultDecisionConfig.chassis_link_timeout_ms);
+
+    uint8_t pose_state = 1U;
+    if (transform_state == App::Chassis::GimbalMotionGateState::NORMAL)
+        pose_state = 0U;
+    else if (transform_state == App::Chassis::GimbalMotionGateState::TRANSFORM)
+        pose_state = 2U;
+
+    Sentry::Decision::GimbalHealth gimbal{};
+    gimbal.pose_state = pose_state;
+    gimbal.pose_blocking_fire =
+        (transform_state != App::Chassis::GimbalMotionGateState::NORMAL &&
+         transform_state != App::Chassis::GimbalMotionGateState::TRANSFORM);
+    gimbal.vision_locked = vision.is_online(100U) && vision.has_ref();
+
+    const auto sem_frame =
+        decision_aggregator.Fuse(now, chassis_link_ok, bridge, shooter, gimbal);
+    const uint8_t *payload = reinterpret_cast<const uint8_t *>(&sem_frame) + 2U;
+    if (semantic_sent_once && memcmp(last_semantic_payload, payload, sizeof(last_semantic_payload)) == 0 &&
+        now - last_semantic_tx < 50U)
+    {
+        return false;
+    }
+
+    memcpy(tx, &sem_frame, sizeof(sem_frame));
+    if (CDC_Transmit_HS(tx, sizeof(sem_frame)) != USBD_OK)
+    {
+        ++host_link_stats.tx_failures;
+        return false;
+    }
+    memcpy(last_semantic_payload, payload, sizeof(last_semantic_payload));
+    semantic_sent_once = true;
+    last_semantic_tx = now;
+    memcpy(&host_uplink_watch.semantic, &sem_frame, sizeof(host_uplink_watch.semantic));
+    ++host_uplink_watch.tx_frames[4];
+    host_uplink_watch.tx_timestamp_ms[4] = now;
+    return true;
+}
 bool SendState(uint32_t now)
 {
+    if (!kEnableLegacyA512)
+        return false;
     const auto task = sentry_data.match_task.read();
     const auto transform_state = sentry_data.motion_gate.read().state;
     const uint8_t task_state = task.valid != 0U && Sentry::Time::fresh(task.timestamp, 100U) &&
@@ -396,6 +452,8 @@ void HostUpdate()
     if (configured != usb_configured)
     {
         last_pose = last_task = UINT8_MAX;
+        semantic_sent_once = false;
+        decision_aggregator.Reset();
         next_tx = 0;
         if (configured)
         {
@@ -440,23 +498,25 @@ void HostUpdate()
         ++host_link_stats.tx_busy;
         return;
     }
-    // 轮询四个发送流（状态 / 导航 / 视觉 A / 视觉 B），A 包优先级高于 B 包且不饿死状态与导航。
+    // 轮询五个发送流（旧状态 A5 12 / 导航 / 视觉 A / 视觉 B / 纯语义 A5 13），A 包优先级高于 B 包。
     const bool nav_due = now - last_nav_tx >= 10U;
     const bool vis_a_due = now - last_vis_a_tx >= vision_cfg::frame_a_period_ms;
     const bool vis_b_due = now - last_vis_b_tx >= vision_cfg::frame_b_period_ms;
-    for (uint8_t offset = 0; offset < 4; ++offset)
+    for (uint8_t offset = 0; offset < 5U; ++offset)
     {
-        const auto stream = uint8_t((next_tx + offset) % 4);
+        const auto stream = uint8_t((next_tx + offset) % 5U);
         if (stream == 3U && vis_a_due)
             continue;
         const uint32_t previous = stream == 0U ? last_state_tx
                                   : stream == 1U ? last_nav_tx
                                   : stream == 2U ? last_vis_a_tx
-                                                 : last_vis_b_tx;
+                                  : stream == 3U ? last_vis_b_tx
+                                                 : last_semantic_tx;
         const bool sent = stream == 0U ? SendState(now)
                           : stream == 1U ? (nav_due && SendNavigation(now))
                           : stream == 2U ? (vis_a_due && SendVisionA(now))
-                                         : (vis_b_due && SendVisionB(now));
+                          : stream == 3U ? (vis_b_due && SendVisionB(now))
+                                         : SendSemanticState(now);
         if (sent)
         {
             auto &count = host_link_stats.tx_frames[stream];
@@ -464,7 +524,7 @@ void HostUpdate()
             if (count && now - previous > maximum)
                 maximum = now - previous;
             ++count;
-            next_tx = uint8_t((stream + 1U) % 4U);
+            next_tx = uint8_t((stream + 1U) % 5U);
             return;
         }
         if (!HostTxReady())

@@ -14,6 +14,10 @@ class ChassisCmd
     void Update(bool drive_initialized);
     void Stop();
 
+    bool auto_authorized() const { return auto_authorized_; }
+    bool navigation_allowed() const { return match_task_.navigation_allowed(); }
+    Sentry::TaskState task_state() const { return match_task_.task_state(); }
+
   private:
     static constexpr float DT_SEC = 0.001f;
 
@@ -37,6 +41,7 @@ class ChassisCmd
     Sentry::MatchTaskFSM match_task_{};
     std::uint32_t match_started_ms_{};
     std::uint32_t task_changed_ms_{};
+    bool auto_authorized_{false};
 
     void update_match_task(const Inputs &in, bool drive_ready, bool host_stopped);
     void apply_manual_command(const Sentry::RemoteData &remote, App::Chassis::ChassisMotionCommand &command);

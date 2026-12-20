@@ -6,10 +6,12 @@
 #include "chassis_control.hpp"
 #include "chassis_odometry.hpp"
 #include "communication/robot_data.hpp"
+#include "../../shared/decision/state_evaluator.hpp"
 
 ChassisCmd chassis_cmd;
 ChassisCtrl chassis_ctrl;
 ChassisOdom chassis_odom;
+Sentry::Decision::ChassisDecisionEvaluator decision_evaluator;
 
 extern "C" void control_task(void *)
 {
@@ -27,6 +29,18 @@ extern "C" void control_task(void *)
             chassis_ctrl.Update();
         else
             chassis_ctrl.Stop();
+        {
+            Sentry::Decision::ChassisHealthSnapshot chassis_health{};
+            chassis_health.offline_wheel_count = ready ? chassis_ctrl.offline_wheel_count() : 4U;
+            chassis_health.auto_authorized = chassis_cmd.auto_authorized();
+            chassis_health.nav_allowed = chassis_cmd.navigation_allowed();
+            chassis_health.nav_debug_mode = chassis_cfg::chassis.match.navigation_debug_mode;
+            chassis_health.legacy_task_state = static_cast<uint8_t>(chassis_cmd.task_state());
+            chassis_health.legacy_task_valid = true;
+            const auto bridge = decision_evaluator.Update(
+                now, sentry_data.referee_canonical.read(), chassis_health);
+            sentry_data.decision_bridge.publish(bridge);
+        }
         if (now - odom_tick >= 10)
         {
             chassis_odom.Update();

@@ -1080,6 +1080,11 @@
               <FilePath>../../shared/boards_communication.cpp</FilePath>
             </File>
             <File>
+              <FileName>state_evaluator.cpp</FileName>
+              <FileType>8</FileType>
+              <FilePath>../../shared/decision/state_evaluator.cpp</FilePath>
+            </File>
+            <File>
               <FileName>boards_communication.hpp</FileName>
               <FileType>5</FileType>
               <FilePath>../communication/boards_communication.hpp</FilePath>

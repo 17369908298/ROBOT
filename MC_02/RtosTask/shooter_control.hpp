@@ -63,6 +63,7 @@ class ShooterCtrl
         Sentry::RemoteData remote{};
         App::Vision::VisionControlRequest vision{};
         Sentry::RefereeData referee{};
+        Sentry::Decision::LocalShooterAmmo ammo{};
         Sentry::MotorFeedback left{};
         Sentry::MotorFeedback right{};
         Sentry::MotorFeedback third{};
@@ -149,5 +150,7 @@ class ShooterCtrl
                       const Sentry::MotorFeedback &fric_third,
                       const Sentry::MotorFeedback &dial);
     void publish_zero_control(const Sentry::MotorFeedback &dial);
+    void publish_health(bool fric_all_online, bool dial_online, bool heat_blocking,
+                        std::uint32_t now_ms) const;
     void reset_pids();
 };

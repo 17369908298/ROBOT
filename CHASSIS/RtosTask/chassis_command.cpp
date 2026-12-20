@@ -77,7 +77,9 @@ void ChassisCmd::Update(bool drive_initialized)
     const auto host_age = in.nowMs - in.host.timestamp;
     const bool host_stopped = host_request_fresh && host_age < in.nowMs - task_changed_ms_ &&
                               in.host.vx_mps == 0.0f && in.host.vy_mps == 0.0f && in.host.wz_radps == 0.0f;
-    update_match_task(in, drive_initialized && selection == Selection::Auto, host_stopped);
+    const bool auto_auth = drive_initialized && selection == Selection::Auto;
+    auto_authorized_ = auto_auth;
+    update_match_task(in, auto_auth, host_stopped);
 
     switch (selection)
     {
@@ -166,41 +168,43 @@ void ChassisCmd::apply_manual_command(const Sentry::RemoteData &remote, App::Cha
 
 void ChassisCmd::update_match_task(const Inputs &in, bool drive_ready, bool host_stopped)
 {
-    const auto referee = sentry_data.referee_match.read();
+    const auto referee = sentry_data.referee_canonical.read();
     const auto odometry = sentry_data.odometry.read();
     const auto &timeouts = chassis_cfg::chassis.timeouts;
     const auto previous_match = match_task_.match_state();
-    const bool playing = referee.phase == 4U;
-    const bool phase_fresh = Sentry::Time::fresh(referee.phase_timestamp, timeouts.referee_phase_ms);
+    const bool playing = referee.match.game_progress == 4U;
+    const bool phase_fresh = Sentry::Time::fresh(referee.match.timestamp, timeouts.referee_phase_ms);
     // 首次确认存活使用本局开赛时或之后收到的血量。
-    const bool hp_fresh = Sentry::Time::fresh(referee.hp_timestamp, timeouts.referee_hp_ms) &&
+    const bool hp_fresh = Sentry::Time::fresh(referee.vitals.timestamp, timeouts.referee_hp_ms) &&
                          (previous_match != Sentry::MatchState::LIFE_CHECK ||
-                          referee.hp_timestamp - match_started_ms_ < 0x80000000U);
-    const bool supply_fresh = Sentry::Time::fresh(referee.supply_timestamp, timeouts.referee_supply_ms);
+                          referee.vitals.timestamp - match_started_ms_ < 0x80000000U);
+    const bool supply_fresh =
+        referee.rfid.valid && Sentry::Time::fresh(referee.rfid.timestamp, timeouts.referee_supply_ms);
     const bool odometry_ready = odometry.is_online() && odometry.is_valid();
     Sentry::MatchInputs match{};
-    match.hp = referee.hp;
+    match.hp = referee.vitals.hp;
     match.phase_fresh = phase_fresh;
     match.hp_fresh = hp_fresh;
     match.match_started = playing;
     match.match_ended = !playing;
     // 进入等待复活前已收到裁判 HP=0，后续赛中裁判正 HP 表明复活完成。
-    match.revive_confirmed = playing && referee.hp > 0U;
-    match.new_match = referee.phase < 4U;
+    match.revive_confirmed = playing && referee.vitals.hp > 0U;
+    match.new_match = referee.match.game_progress < 4U;
 
     Sentry::TaskInputs task{};
     task.drive_ready = drive_ready;
-    task.referee_drive_enabled = referee.drive_power_enabled;
+    task.referee_drive_enabled = referee.vitals.power_chassis_on;
     task.navigation_debug_mode = chassis_cfg::chassis.match.navigation_debug_mode;
     task.require_supply_confirmation = chassis_cfg::chassis.match.require_supply_confirmation;
     // 本次目标为己方补给区。裁判确认在区内、主机请求零速且底盘静止才算到达。
-    task.arrived_and_stopped = odometry_ready && supply_fresh && referee.in_supply_zone && host_stopped &&
+    task.arrived_and_stopped = odometry_ready && supply_fresh && referee.rfid.in_ally_supply &&
+                               host_stopped &&
                                odometry.has_flag(App::Chassis::ODOM_STATIONARY_GATED);
-    task.left_supply_zone = supply_fresh && !referee.in_supply_zone;
+    task.left_supply_zone = supply_fresh && !referee.rfid.in_ally_supply;
 
     match_task_.update(match, task);
     if (previous_match == Sentry::MatchState::PREP && match_task_.match_state() == Sentry::MatchState::LIFE_CHECK)
-        match_started_ms_ = referee.phase_timestamp;
+        match_started_ms_ = referee.match.timestamp;
     if (match_task_.task_changed())
         task_changed_ms_ = in.nowMs;
     sentry_data.match_task.publish({match_task_.task_state(), 1U, 0U, in.nowMs != 0U ? in.nowMs : UINT32_MAX});
@@ -211,6 +215,7 @@ void ChassisCmd::update_match_task(const Inputs &in, bool drive_ready, bool host
  */
 void ChassisCmd::Stop()
 {
+    auto_authorized_ = false;
     follow_pid_.reset();
     sentry_data.motion_command.publish(make_stop(Sentry::Time::now_ms(), 0U));
 }

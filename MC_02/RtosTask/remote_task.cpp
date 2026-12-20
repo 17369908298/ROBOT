@@ -23,7 +23,7 @@ namespace
 //   UART5   (100000 9E2): DT7 遥控器 (Normal RX DMA, NVIC 优先级 5)
 //   UART7   (921600 8N1): 主云台 HI12 IMU (Circular RX DMA, NVIC 优先级 4, 零重解析 ISR)
 //   USART10 (256000 8N1): 基座 HI12 IMU (Circular RX DMA, NVIC 优先级 6, 零重解析 ISR)
-//   USART1  (230400 8N1): 云台-底盘板间通信 (Circular RX DMA + TX DMA, NVIC 优先级 5)
+//   USART1  (460800 8N1): 云台-底盘板间通信 (Circular RX DMA + TX DMA, NVIC 优先级 5)
 constexpr std::uint16_t kImuRingSize = 256U;
 static_assert((kImuRingSize & (kImuRingSize - 1U)) == 0U, "IMU ring size must be power of two");
 

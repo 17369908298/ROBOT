@@ -1,5 +1,6 @@
 #pragma once
 #include "main.h"
+#include "../../shared/decision/decision_types.hpp"
 #include "../../shared/sentry_fsm.hpp"
 #include <cstdint>
 #include <cstddef>
@@ -607,6 +608,9 @@ struct RobotState
     Snapshot<App::Chassis::GimbalMotionGate> motion_gate;
     Snapshot<App::Chassis::ChassisMotionCommand> motion_command;
     Snapshot<Sentry::RefereeData> referee;
+    Snapshot<Sentry::Decision::ChassisDecisionBridge> decision_bridge;
+    Snapshot<Sentry::Decision::LocalShooterAmmo> shooter_ammo;
+    Snapshot<Sentry::Decision::LocalShooterHealth> shooter_health;
     Snapshot<Sentry::RefereeRadarTarget> radar;
     SeqlockSnapshot<Sentry::MotorFeedback> base_fb;
     Snapshot<Sentry::DMMotorStatus> base_status;

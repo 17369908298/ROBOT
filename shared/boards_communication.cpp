@@ -1,6 +1,7 @@
 #include "communication/boards_communication.hpp"
 #include "communication/robot_data.hpp"
 #include "board_wire.hpp"
+#include "decision/decision_types.hpp"
 #include "uart_support.hpp"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -31,9 +32,8 @@ static_assert(sizeof(GimbalYawJointFeedback) == kGate - kYawJoint);
 static_assert(sizeof(GimbalMotionGate) == kHost - kGate);
 static_assert(sizeof(HostMotionRequest) == kToChassisSize - kHost - 2);
 static_assert(sizeof(ChassisOdometry) == kRadar - kOdometry);
-static_assert(sizeof(Sentry::RefereeRadarTarget) == kReferee - kRadar);
-static_assert(sizeof(Sentry::RefereeData) == kTask - kReferee);
-static_assert(sizeof(Sentry::TaskStatus) == kToGimbalSize - kTask - 2);
+static_assert(sizeof(Sentry::RefereeRadarTarget) == kDecision - kRadar);
+static_assert(sizeof(Sentry::Decision::ChassisDecisionBridge) == kToGimbalSize - kDecision - 2);
 
 #ifdef SENTRY_GIMBAL
 constexpr auto kOutgoing = kToChassis;
@@ -64,6 +64,7 @@ uint8_t tx_bytes[kMaxWire]{};
 Stream stream;
 HAL::UART::IUartDevice *uart = nullptr;
 TaskHandle_t link_task = nullptr;
+void (*idle_callback)() = nullptr;
 volatile bool restart_rx = true;
 bool rx_started = false;
 uint16_t dma_position = 0;
@@ -165,6 +166,8 @@ void ClearPeerSamples()
 #ifdef SENTRY_GIMBAL
     sentry_data.odometry.publish({});
     sentry_data.radar.publish({});
+    sentry_data.decision_bridge.publish({});
+    sentry_data.shooter_ammo.publish({});
     sentry_data.referee.publish({});
     sentry_data.match_task.publish({});
     HostInvalidateSession();
@@ -237,10 +240,52 @@ void Decode(const uint8_t *raw, uint32_t received)
 #ifdef SENTRY_GIMBAL
     Import(sentry_data.odometry, raw + kOdometry, 0);
     Import(sentry_data.radar, raw + kRadar, 1);
-    Import(sentry_data.referee, raw + kReferee, 2);
-    if (raw[kTask] <= static_cast<uint8_t>(Sentry::TaskState::HEAL) && raw[kTask + 1] <= 1U &&
-        ReadU16(raw + kTask + 2) == 0U)
-        Import(sentry_data.match_task, raw + kTask, 3);
+    const auto bridge_source = ReadU32(raw + kDecision + offsetof(Sentry::Decision::ChassisDecisionBridge, timestamp));
+    if (bridge_source && bridge_source != peer.source[2])
+    {
+        const auto tick = LocalSampleTick(bridge_source, peer.sent, peer.received, WireTimeMs(kRxSize));
+        if (tick)
+        {
+            Sentry::Decision::ChassisDecisionBridge bridge{};
+            memcpy(&bridge, raw + kDecision, sizeof(bridge));
+            bridge.timestamp = tick;
+            sentry_data.decision_bridge.publish(bridge);
+
+            // 透明回填现有 sentry_data.referee，保证云台 ShooterCtrl 热量限频逻辑零侵入。
+            const bool status_valid =
+                bridge.has_shooter_flag(Sentry::Decision::ShooterRefFlag::STATUS_VALID);
+            const bool heat_valid =
+                bridge.has_shooter_flag(Sentry::Decision::ShooterRefFlag::HEAT_VALID);
+            Sentry::RefereeData ref{};
+            ref.status.shooter_barrel_heat_limit = bridge.heat_limit;
+            ref.status.shooter_barrel_cooling_value = bridge.cooling_rate;
+            ref.status.power_management_shooter_output =
+                bridge.has_shooter_flag(Sentry::Decision::ShooterRefFlag::SHOOTER_POWER_ON) ? 1U : 0U;
+            ref.power.shooter_17mm_barrel_heat = bridge.heat_17mm;
+            ref.is_online = status_valid || heat_valid;
+            ref.robot_status_count = status_valid ? 1U : 0U;
+            ref.power_heat_count = heat_valid ? 1U : 0U;
+            ref.timestamp = tick;
+            sentry_data.referee.publish(ref);
+
+            Sentry::Decision::LocalShooterAmmo ammo{};
+            ammo.ammo_17mm = bridge.ammo_17mm;
+            ammo.valid = bridge.has_shooter_flag(Sentry::Decision::ShooterRefFlag::AMMO_VALID) &&
+                         bridge.ammo_17mm != Sentry::Decision::kAmmoInvalid;
+            ammo.timestamp = tick;
+            sentry_data.shooter_ammo.publish(ammo);
+
+            if (bridge.has_flag(Sentry::Decision::ChassisBridgeFlag::TASK_VALID))
+            {
+                Sentry::TaskStatus task{};
+                task.state = static_cast<Sentry::TaskState>(bridge.legacy_task_state());
+                task.valid = 1U;
+                task.timestamp = tick;
+                sentry_data.match_task.publish(task);
+            }
+            peer.source[2] = bridge_source;
+        }
+    }
 #else
     // The pose-status block is informational; chassis control does not consume it.
     Import(sentry_data.heading, raw + kHeading, 1);
@@ -359,8 +404,7 @@ void Transmit(uint32_t boot_id, uint16_t seq)
 #else
     Export(raw + kOdometry, sentry_data.odometry);
     Export(raw + kRadar, sentry_data.radar);
-    Export(raw + kReferee, sentry_data.referee);
-    Export(raw + kTask, sentry_data.match_task);
+    Export(raw + kDecision, sentry_data.decision_bridge);
 #endif
     WriteU32(raw + kTick, HAL_GetTick());
     const auto count = Encode(raw, sizeof(raw), tx_bytes, sizeof(tx_bytes));
@@ -406,6 +450,17 @@ bool BoardRxErrorFromISR(UART_HandleTypeDef *handle)
     return true;
 }
 
+void BoardSetIdleCallback(void (*callback)())
+{
+    idle_callback = callback;
+}
+
+void BoardNotifyFromISR()
+{
+    if (link_task)
+        WakeFromISR();
+}
+
 void BoardRun(HAL::UART::IUartDevice &device)
 {
     uart = &device;
@@ -428,6 +483,8 @@ void BoardRun(HAL::UART::IUartDevice &device)
             Transmit(boot_id, seq++);
         }
         DrainReceive();
+        if (idle_callback)
+            idle_callback();
         const auto wait = next - xTaskGetTickCount();
         if (wait && wait <= 0x7fffffffU)
             ulTaskNotifyTake(pdTRUE, restart_rx && wait > 1 ? 1 : wait);

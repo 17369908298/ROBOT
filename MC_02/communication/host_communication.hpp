@@ -38,6 +38,17 @@ struct HostStateUplinkFrame
     uint8_t task_state;
     uint16_t crc16;
 };
+struct HostSemanticUplinkFrame
+{
+    uint8_t header[2];
+    uint8_t match_and_situation;
+    uint8_t life_byte;
+    uint8_t perf_byte;
+    uint8_t pose_and_stance;
+    uint8_t action_hints;
+    uint8_t zone_hint;
+    uint16_t crc16;
+};
 struct HostRadarWatchPayload
 {
     uint8_t version;
@@ -97,6 +108,7 @@ static_assert(sizeof(HostMotionDownlinkFrame) == 16 && offsetof(HostMotionDownli
 static_assert(sizeof(HostPoseDownlinkFrame) == 5 && offsetof(HostPoseDownlinkFrame, crc16) == 3);
 static_assert(sizeof(HostVisionDownlinkFrame) == 29 && offsetof(HostVisionDownlinkFrame, crc16) == 27);
 static_assert(sizeof(HostStateUplinkFrame) == 6 && offsetof(HostStateUplinkFrame, crc16) == 4);
+static_assert(sizeof(HostSemanticUplinkFrame) == 10 && offsetof(HostSemanticUplinkFrame, crc16) == 8);
 static_assert(sizeof(HostRadarWatchPayload) == 16);
 static_assert(sizeof(HostNavigationUplinkFrame) == 48 && offsetof(HostNavigationUplinkFrame, radar) == 30 &&
               offsetof(HostNavigationUplinkFrame, crc16) == 46);
@@ -135,14 +147,15 @@ struct HostUplinkWatch
     HostNavigationUplinkFrame navigation{};
     HostVisionAUplinkFrame vision_a{};
     HostVisionBUplinkFrame vision_b{};
-    uint32_t tx_frames[4]{};       // state / navigation / vision_a / vision_b
-    uint32_t tx_timestamp_ms[4]{}; // 本地提交时间，不代表上位机已收到
+    HostSemanticUplinkFrame semantic{};
+    uint32_t tx_frames[5]{};       // state / navigation / vision_a / vision_b / semantic
+    uint32_t tx_timestamp_ms[5]{}; // 本地提交时间，不代表上位机已收到
 };
 // 两个镜像保留历史最近一帧，断线/超时不清零；有效期仍由控制层判断。
 struct HostLinkStats
 {
-    uint32_t tx_frames[4]{}; // state / navigation / vision_a / vision_b
-    uint32_t tx_max_interval_ms[4]{};
+    uint32_t tx_frames[5]{}; // state / navigation / vision_a / vision_b / semantic
+    uint32_t tx_max_interval_ms[5]{};
     uint32_t tx_busy{};
     uint32_t tx_failures{};
 };

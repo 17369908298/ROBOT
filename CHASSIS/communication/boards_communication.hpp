@@ -25,6 +25,8 @@ struct BoardLinkStats
 
 extern volatile BoardLinkStats board_link_stats;
 void BoardRun(HAL::UART::IUartDevice &device);
+void BoardSetIdleCallback(void (*callback)());
+void BoardNotifyFromISR();
 bool BoardRxEventFromISR(UART_HandleTypeDef *uart);
 bool BoardRxErrorFromISR(UART_HandleTypeDef *uart);
 #ifdef SENTRY_GIMBAL
