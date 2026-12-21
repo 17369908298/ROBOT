@@ -1,4 +1,5 @@
 #pragma once
+#include "decision/decision_types.hpp"
 #include <cstddef>
 #include <cstdint>
 namespace Communication
@@ -160,6 +161,28 @@ struct HostLinkStats
     uint32_t tx_busy{};
     uint32_t tx_failures{};
 };
+/** @brief MC_02 上位机纯语义状态（A5 13）同步监看镜像，仅用于通讯状态审查。 */
+struct HostSemanticWatch
+{
+    uint32_t update_tick_ms{0U}; /**< 最近一次融合评估的云台本地毫秒时间戳。 */
+    bool chassis_link_ok{false}; /**< 底盘到云台 A5 32 板间链路是否在线新鲜。 */
+    uint32_t bridge_age_ms{0U};  /**< 当前底盘桥接快照距今的毫秒数。 */
+    Sentry::Decision::MatchPhase match_phase{Sentry::Decision::MatchPhase::NOT_STARTED}; /**< 上行 A5 13 比赛阶段。 */
+    Sentry::Decision::SituationState situation{Sentry::Decision::SituationState::UNKNOWN}; /**< 上行 A5 13 局势状态。 */
+    Sentry::Decision::LifeState life_state{Sentry::Decision::LifeState::UNKNOWN}; /**< 上行 A5 13 生命状态。 */
+    Sentry::Decision::MobilityPerf mobility_perf{Sentry::Decision::MobilityPerf::UNKNOWN}; /**< 上行 A5 13 机动性能。 */
+    Sentry::Decision::FirepowerPerf firepower_perf{Sentry::Decision::FirepowerPerf::UNKNOWN}; /**< 上行 A5 13 火力性能。 */
+    Sentry::Decision::StanceState stance_state{Sentry::Decision::StanceState::UNSUPPORTED}; /**< 上行 A5 13 姿态状态。 */
+    uint8_t life_flags{0U};          /**< 解包后的生存并发标志位（低 4 位）。 */
+    uint8_t pose_state{0U};          /**< 上行云台机构状态（0=NORMAL, 1=切换/故障, 2=TRANSFORM）。 */
+    bool nav_allowed{false};         /**< 上行底盘导航许可标志。 */
+    bool nav_debug{false};           /**< 上行导航调试模式标志。 */
+    uint8_t action_hints{0U};        /**< 上行行动提示位字节（见 ActionHint）。 */
+    uint8_t zone_hint{0U};           /**< 上行场地与态势提示字节。 */
+    HostSemanticUplinkFrame frame{}; /**< 最近一次融合生成的 10 B A5 13 线上帧镜像。 */
+    uint32_t tx_counts[2]{};         /**< A5 13 发送统计数组：[0]=已提交帧数，[1]=最大提交间隔(ms)。 */
+};
+
 extern HostLinkStats host_link_stats;
 /** @brief 注册 HostCommTask 句柄，供 USB RX 中断在写入环形缓冲后立即唤醒解析。 */
 void HostRegisterTask(void *task_handle);
@@ -174,3 +197,4 @@ void HostUpdate();
 // 全局普通结构体名称，避免 Watch 解析模板私有成员或匿名命名空间。
 extern Communication::HostDownlinkWatch host_downlink_watch;
 extern Communication::HostUplinkWatch host_uplink_watch;
+extern Communication::HostSemanticWatch host_semantic_watch; /**< 全局 A5 13 上位机通讯状态同步 Watch 镜像。 */

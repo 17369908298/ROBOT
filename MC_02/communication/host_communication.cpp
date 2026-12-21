@@ -15,6 +15,7 @@
 extern "C" USBD_HandleTypeDef hUsbDeviceHS;
 Communication::HostDownlinkWatch host_downlink_watch{};
 Communication::HostUplinkWatch host_uplink_watch{};
+Communication::HostSemanticWatch host_semantic_watch{}; /**< 全局上位机 A5 13 状态同步监看镜像。 */
 namespace Communication
 {
 HostLinkStats host_link_stats{};
@@ -210,6 +211,33 @@ bool SendSemanticState(uint32_t now)
 
     const auto sem_frame =
         decision_aggregator.Fuse(now, chassis_link_ok, bridge, shooter, gimbal);
+
+    // 实时刷新上位机 A5 13 通讯状态同步镜像（即使稳态未到重发周期也保持最新解包值）。
+    host_semantic_watch.update_tick_ms = now;
+    host_semantic_watch.chassis_link_ok = chassis_link_ok;
+    host_semantic_watch.bridge_age_ms = bridge.timestamp != 0U ? (now - bridge.timestamp) : UINT32_MAX;
+    host_semantic_watch.match_phase =
+        static_cast<Sentry::Decision::MatchPhase>(Sentry::Decision::HighNibble(sem_frame.match_and_situation));
+    host_semantic_watch.situation =
+        static_cast<Sentry::Decision::SituationState>(Sentry::Decision::LowNibble(sem_frame.match_and_situation));
+    host_semantic_watch.life_state =
+        static_cast<Sentry::Decision::LifeState>(Sentry::Decision::HighNibble(sem_frame.life_byte));
+    host_semantic_watch.life_flags = Sentry::Decision::LowNibble(sem_frame.life_byte);
+    host_semantic_watch.mobility_perf =
+        static_cast<Sentry::Decision::MobilityPerf>(Sentry::Decision::HighNibble(sem_frame.perf_byte));
+    host_semantic_watch.firepower_perf =
+        static_cast<Sentry::Decision::FirepowerPerf>(Sentry::Decision::LowNibble(sem_frame.perf_byte));
+    host_semantic_watch.stance_state =
+        static_cast<Sentry::Decision::StanceState>(Sentry::Decision::HighNibble(sem_frame.pose_and_stance));
+    host_semantic_watch.nav_debug = (sem_frame.pose_and_stance & (1U << 3U)) != 0U;
+    host_semantic_watch.nav_allowed = (sem_frame.pose_and_stance & (1U << 2U)) != 0U;
+    host_semantic_watch.pose_state = static_cast<uint8_t>(sem_frame.pose_and_stance & 0x03U);
+    host_semantic_watch.action_hints = sem_frame.action_hints;
+    host_semantic_watch.zone_hint = sem_frame.zone_hint;
+    memcpy(&host_semantic_watch.frame, &sem_frame, sizeof(host_semantic_watch.frame));
+    host_semantic_watch.tx_counts[0] = host_link_stats.tx_frames[4];
+    host_semantic_watch.tx_counts[1] = host_link_stats.tx_max_interval_ms[4];
+
     const uint8_t *payload = reinterpret_cast<const uint8_t *>(&sem_frame) + 2U;
     if (semantic_sent_once && memcmp(last_semantic_payload, payload, sizeof(last_semantic_payload)) == 0 &&
         now - last_semantic_tx < 50U)
@@ -229,6 +257,7 @@ bool SendSemanticState(uint32_t now)
     memcpy(&host_uplink_watch.semantic, &sem_frame, sizeof(host_uplink_watch.semantic));
     ++host_uplink_watch.tx_frames[4];
     host_uplink_watch.tx_timestamp_ms[4] = now;
+    host_semantic_watch.tx_counts[0] = host_uplink_watch.tx_frames[4];
     return true;
 }
 bool SendState(uint32_t now)
@@ -531,6 +560,8 @@ void HostUpdate()
             if (count && now - previous > maximum)
                 maximum = now - previous;
             ++count;
+            if (stream == 4U)
+                host_semantic_watch.tx_counts[1] = maximum;
             next_tx = uint8_t((stream + 1U) % 5U);
             return;
         }
