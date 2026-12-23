@@ -146,29 +146,29 @@ void TestLifeHysteresisAndReviveWeakened()
     Check(b.life_state() == LifeState::HEALTHY, "initial HEALTHY");
     Check((b.life_flags() & LifeFlag::REF_ONLINE) != 0U, "REF_ONLINE set");
 
-    // 64% -> INJURED; 74% 保持 INJURED; 75% 恢复 HEALTHY
+    // 64% -> INJURED; 84% 保持 INJURED; 85% 恢复 HEALTHY
     ref.vitals.hp = 256U;
     ref.vitals.timestamp = 1050U;
     b = eval.Update(1050U, ref, ch);
     Check(b.life_state() == LifeState::INJURED, "64% -> INJURED");
     Check((b.life_flags() & LifeFlag::UNDER_FIRE) != 0U, "hp drop sets UNDER_FIRE");
 
-    ref.vitals.hp = 296U; // 74%
+    ref.vitals.hp = 336U; // 84%
     ref.vitals.timestamp = 1100U;
     b = eval.Update(1100U, ref, ch);
-    Check(b.life_state() == LifeState::INJURED, "74% stays INJURED (hysteresis)");
+    Check(b.life_state() == LifeState::INJURED, "84% stays INJURED (hysteresis)");
     Check((b.life_flags() & LifeFlag::HEALING) != 0U, "hp rise sets HEALING");
 
-    ref.vitals.hp = 300U; // 75%
+    ref.vitals.hp = 340U; // 85%
     ref.vitals.timestamp = 1150U;
     b = eval.Update(1150U, ref, ch);
-    Check(b.life_state() == LifeState::HEALTHY, "75% -> HEALTHY");
+    Check(b.life_state() == LifeState::HEALTHY, "85% -> HEALTHY");
 
-    // 30% -> CRITICAL; 44% 保持; 45% -> INJURED
-    ref.vitals.hp = 120U;
+    // 25% -> CRITICAL; 44% 保持; 45% -> INJURED
+    ref.vitals.hp = 100U;
     ref.vitals.timestamp = 1200U;
     b = eval.Update(1200U, ref, ch);
-    Check(b.life_state() == LifeState::CRITICAL, "30% -> CRITICAL");
+    Check(b.life_state() == LifeState::CRITICAL, "25% -> CRITICAL");
 
     ref.vitals.hp = 176U; // 44%
     ref.vitals.timestamp = 1250U;
@@ -299,6 +299,26 @@ void TestMobilityAndFirepower()
     f = agg.Fuse(1230U, true, b, sh, gh);
     Check(LowNibble(f.perf_byte) == static_cast<uint8_t>(FirepowerPerf::READY),
           "heat margin >=35% -> READY");
+
+    // 允许发弹量滞回：<=30 进入 CONSERVE，50 保持 CONSERVE，>50 恢复 READY
+    ref.ammo.ammo_17mm = 30U;
+    b = eval.Update(1232U, ref, ch);
+    f = agg.Fuse(1232U, true, b, sh, gh);
+    Check(LowNibble(f.perf_byte) == static_cast<uint8_t>(FirepowerPerf::CONSERVE) &&
+              (f.action_hints & ActionHint::FIRE_RESOURCE_LOW) != 0U,
+          "ammo <=30 -> CONSERVE");
+
+    ref.ammo.ammo_17mm = 50U;
+    b = eval.Update(1234U, ref, ch);
+    f = agg.Fuse(1234U, true, b, sh, gh);
+    Check(LowNibble(f.perf_byte) == static_cast<uint8_t>(FirepowerPerf::CONSERVE),
+          "ammo=50 stays CONSERVE");
+
+    ref.ammo.ammo_17mm = 51U;
+    b = eval.Update(1236U, ref, ch);
+    f = agg.Fuse(1236U, true, b, sh, gh);
+    Check(LowNibble(f.perf_byte) == static_cast<uint8_t>(FirepowerPerf::READY),
+          "ammo >50 -> READY");
 
     // 允许发弹量 == 0 -> UNAVAILABLE + FIRE_RULE_BLOCKED
     ref.ammo.ammo_17mm = 0U;

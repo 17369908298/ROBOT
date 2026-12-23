@@ -34,8 +34,8 @@ struct DecisionConfig
 
     // P13~P20: 生命状态滞回与极简虚弱锁存
     uint8_t hp_injured_enter_pct{65U};          /**< P13：HEALTHY 跌入 INJURED 的血量百分比阈值，单位 %。 */
-    uint8_t hp_healthy_recover_pct{75U};        /**< P14：INJURED 恢复至 HEALTHY 的血量百分比阈值，单位 %。 */
-    uint8_t hp_critical_enter_pct{30U};         /**< P15：进入 CRITICAL 的血量百分比阈值，单位 %。 */
+    uint8_t hp_healthy_recover_pct{85U};        /**< P14：INJURED 恢复至 HEALTHY 的血量百分比阈值，单位 %。 */
+    uint8_t hp_critical_enter_pct{25U};         /**< P15：进入 CRITICAL 的血量百分比阈值，单位 %。 */
     uint8_t hp_injured_recover_pct{45U};        /**< P16：CRITICAL 恢复至 INJURED 的血量百分比阈值，单位 %。 */
     uint8_t revive_weak_hp_max_pct{30U};        /**< P17：DEAD->ALIVE 时判定复活虚弱的血量上限，单位 %。 */
     uint32_t revive_shooter_on_confirm_ms{200U}; /**< P18：发射电源恢复开启后确认解除虚弱的持续时间，单位 ms。 */
@@ -49,8 +49,8 @@ struct DecisionConfig
     uint16_t power_boosted_min_w{115U};   /**< P24：功率上限高于或等于该值时判 BOOSTED，单位 W。 */
     uint8_t heat_conserve_enter_pct{25U}; /**< P25：剩余热量比例低于该值时进入 CONSERVE，单位 %。 */
     uint8_t heat_ready_recover_pct{35U};  /**< P26：剩余热量比例高于或等于该值时恢复 READY，单位 %。 */
-    uint16_t ammo_low_enter_cnt{50U};     /**< P27：允许发弹量低于或等于该值时进入 CONSERVE，单位 发。 */
-    uint16_t ammo_ready_recover_cnt{80U}; /**< P28：允许发弹量高于该值时恢复 READY，单位 发。 */
+    uint16_t ammo_low_enter_cnt{30U};     /**< P27：允许发弹量低于或等于该值时进入 CONSERVE，单位 发。 */
+    uint16_t ammo_ready_recover_cnt{50U}; /**< P28：允许发弹量高于该值时恢复 READY，单位 发。 */
     uint32_t wheel_hard_offline_ms{250U}; /**< P30：单轮硬离线判定阈值（对齐底盘配置），单位 ms。 */
 
     // P31~P35: 局势判定阈值
