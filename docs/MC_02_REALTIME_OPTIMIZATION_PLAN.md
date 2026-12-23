@@ -1,22 +1,26 @@
 # MC_02 实时性与 FreeRTOS 调度优化方案
 
-编制于 2026-12-10。参考基线为 `codex/feat-mc02-local-migration` 的 `36062d1`（STM32H723VG / 550 MHz / 三路 FDCAN）。
+编制于 2026-12-10。本次评审快照为本地 `main` 的 `945b9e3e6ec61113f223d690cc65339c4e4463dc`。
 
 ## 0. 适用范围与前置条件
 
 本方案用于在 **MC_02 换板基础功能验收完成** 后，系统性提升 FreeRTOS 任务调度实时性、控制与电机发送频率及中断确定性。不与硬件迁移基础验收混作同一批次：
 
-1. **前置 1**：在 MC_02 实板上完成 `36062d1` 基础通电、FDCAN1/2/3 电机反馈、UART5/7/10/1 与 USB CDC 通信验收。
-2. **前置 2**：完成 `codex/feat-mc02-local-migration` 与 `origin/main`（`17e4e62` `classic_can` FDCAN 加固重构）的对齐合并。
-3. **实施策略**：基于对齐后的稳定基线新开独立功能分支，按 **Phase 0 → Phase 1 → Phase 2 → Phase 3** 分批实施、逐批实测对比并合入。
+1. **前置 1**：以实施时选定的稳定基线在 MC_02 实板上完成基础通电、FDCAN1/2 电机反馈（FDCAN3 当前预留未挂载电机）、UART5/7/10/1 与 USB CDC 通信验收。旧版台架结论仅适用于其记录的版本和测试条件。
+2. **前置 2**：评审快照的提交历史已通过 `00745cc` 纳入 `17e4e62`（`classic_can` FDCAN 加固重构），无需重复合并。提交祖先关系仅证明历史已纳入，具体实现需以实施基线的源码和工程引用逐项复核。
+3. **实施策略**：实施时按仓库 Git 工作流核实稳定基线并新开独立功能分支，按 **Phase 0 → Phase 1 → Phase 2 → Phase 3** 分批实施、逐批实测对比并合入。第 2 至 5 节的架构、阶段和指标为拟议方案，当前实现和验收结果以对应版本的核查记录为准。
 
 ---
 
-## 1. 已核实的现状与核心原则
+## 1. 评审核查、历史观察与核心原则
 
-### 1.1 现状问题核实
-- **`HSE_VALUE` 编译单元不一致**：`MC_02/Core/Inc/stm32h7xx_hal_conf.h` 定义为 `24000000UL`（MC_02 实际晶振 24 MHz，SYSCLK = 550 MHz），而 `MC_02/Core/Src/system_stm32h7xx.c` 未包含该头文件且工程宏未传参，回落到默认 `25000000`。一旦调用 `SystemCoreClockUpdate()`，系统主频会被错算偏高 4.17%。
-- **控制与发送链路相位滞后**：`ControlTask`（1 kHz）与 `CAN_Send_Task`（1 ms / 3 时隙 = 333 Hz）各自独立延时，且 MC_02 已拆分三路独立 FDCAN（各 8 格 Tx FIFO），沿用 F427 双总线 3 时隙导致 FDCAN2/3 大量空转，并引入 `0~3 ms` 命令发送滞后。
+### 1.1 编译配置核查与历史观察
+
+- **`HSE_VALUE` 编译配置一致性已核实**。此前使用当前 Keil `tank_gimbal` Target 的 `<Define>` 与 `<IncludePath>`，以 Arm Compiler 6.21 执行 `-E -dM`。`main.c` 和 `system_stm32h7xx.c` 的 `HSE_VALUE` 均为 `(24000000UL)`。`25 MHz` 是 `system_stm32h7xx.c` 在宏未定义时的条件回退值，原方案中的 `4.17%` 仅为基于该回退的假设偏差。预处理结果只覆盖这两个编译单元的宏取值，硬件实际频率仍待实测。当前 Target 无需重复定义该宏。
+
+以下为原方案基于 `36062d1` 记录的观察，须按选定的实施基线复核。
+
+- **控制与发送链路相位滞后**：`ControlTask`（1 kHz）与 `CAN_Send_Task`（1 ms / 3 时隙 = 333 Hz）各自独立延时；提交 `945b9e3` 已将 3×`GM2006` 摩擦轮合并回 `FDCAN2`（`FDCAN1` 挂载 DM×3、`FDCAN2` 挂载 Yaw+摩擦轮+拨盘、`FDCAN3` 预留未用），仍沿用 F427 双总线 3 时隙导致引入 `0~3 ms` 命令发送滞后，且未利用 `FDCAN` 独立 Tx FIFO 与 `FDCAN3` 硬件冗余。
 - **VOFA / RTT 位于最高优先级控制路径**：`SEGGER_RTT_Conf.h` 在 Arm Compiler 6.21（`__clang__` + `__ARM_ARCH_7EM__`）下命中 `SEGGER_RTT_MAX_INTERRUPT_PRIORITY = 0x20`，每次 `SEGGER_RTT_Write()` 均会屏蔽 NVIC 优先级 `2~15` 的全部外设中断（包括当前优先级均为 5 的 FDCAN、UART、DMA、USB）。
 - **外设 NVIC 中断与通信任务未分层**：所有 FDCAN、UART、DMA、USB 中断同挤在优先级 5；`Remote_Task`（USB 500 Hz）与 `BoardLink`（125 Hz）同为 `osPriorityAboveNormal`，且 USB 下行靠 2 ms 轮询解析。
 - **部分电机缺少命令新鲜度检查**：DM 电机已有 `Class_Motor_Recovery_FSM` 的 `50 ms` 新鲜度门控，但 GM6020 Yaw、GM2006 摩擦轮与 LK4005 拨盘在 `can_send_task.cpp` 中尚未检查 `command.timestamp`。
@@ -35,13 +39,21 @@
 | 层级 | 任务 | 目标频率 / 触发方式 | 优先级定位 | 核心职责 |
 | --- | --- | --- | --- | --- |
 | 实时控制层 | `ControlTask` | 1 kHz 周期 | 最高（`AboveNormal + 2`） | 云台/发射控制计算、状态更新、发布命令与 VOFA 快照、通知发送任务 |
-| 实时控制层 | `CAN_Send_Task` | 事件驱动 + 2 ms 看门狗超时（500~1000 Hz） | 次高（`AboveNormal + 1`） | 消费最新电机命令快照、三路 FDCAN 独立调度、超时安全输出与发送统计 |
+| 实时控制层 | `CAN_Send_Task` | 事件驱动 + 2 ms 看门狗超时（500~1000 Hz） | 次高（`AboveNormal + 1`） | 消费最新电机命令快照、各路 FDCAN 独立调度（当前 FDCAN1/2 在用，FDCAN3 预留）、超时安全输出与发送统计 |
 | 通信层 | `HostCommTask` | USB RX 事件唤醒 + 2 ms（500 Hz）周期上行 | 中高（`AboveNormal`） | 上位机视觉/导航帧解析与周期上行 |
 | 通信层 | `BoardLink` | UART1 事件唤醒 + 8 ms（125 Hz）周期 | 中（`Normal + 2`） | 云台-底盘双板协议收发 |
 | 辅助层 | `VofaTask` | 50~200 Hz（按 `vofa_profile`） | 低（`BelowNormal`） | 读取 `Snapshot<VofaFrame>`、组装 JustFloat、RTT 非阻塞输出 |
 | 辅助层 | `PerformanceTask` | 100~500 ms 低频汇总 | 最低（`Low`） | 汇总各任务栈高水位、FreeRTOS Heap 余量与统计结构（供 Watch 查看） |
 
-> 注：新增 `VofaTask` 与 `PerformanceTask` 前，将 `FreeRTOSConfig.h` 中 `configTOTAL_HEAP_SIZE` 由 `32768` 扩展至 `49152`（48 KB，AXI SRAM 空间充足）。
+**内存预算**
+
+| 资源 | 当前配置 | 配置来源 |
+| --- | ---: | --- |
+| C/C++ 运行库堆 | 128 KiB | [启动文件](../MC_02/MDK-ARM/startup_stm32h723xx.s) 中的 `Heap_Size = 0x20000` |
+| 启动文件预留的系统栈 | 64 KiB | 同一启动文件中的 `Stack_Size = 0x10000` |
+| FreeRTOS 堆 | 32 KiB | [FreeRTOSConfig.h](../MC_02/Core/Inc/FreeRTOSConfig.h) 的 `configTOTAL_HEAP_SIZE = 32768`，由 `heap_4.c` 管理 |
+
+以上数值表示各自的预留容量。当前缺少完整运行期间的内存峰值记录。原方案提出的 48 KiB 仅为候选值，是否扩容取决于 FreeRTOS 堆的最低剩余量、新增任务所需空间及链接布局。
 
 ### 2.2 NVIC 硬件中断分层（`configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY = 5`）
 
@@ -98,7 +110,7 @@
 | DM Roll | FDCAN1 | 500 Hz | 500~1000 Hz | 沿用 `Class_Motor_Recovery_FSM` 自动 `Off()` 失能 |
 | GM6020 Small Yaw | FDCAN2 | 500 Hz | **1000 Hz**（优先） | 统一入口判超时，下发 `0` 电流自由滑停 |
 | LK4005 Dial | FDCAN2 | 333~500 Hz | 500 Hz | 统一入口判超时，下发 `0` 力矩 |
-| GM2006 3×Friction | FDCAN3 | 500 Hz | 500 Hz | 统一入口判超时，下发 `0` 电流自由滑停（正常停机主动制动仍由在线的 `ShooterCtrl` 完成） |
+| GM2006 3×Friction | FDCAN2（与 `945b9e3` 一致；若后续硬件拆线可迁至 FDCAN3） | 500 Hz | 500 Hz | 统一入口判超时，下发 `0` 电流自由滑停（正常停机主动制动仍由在线的 `ShooterCtrl` 完成） |
 
 ### 3.2 VOFA 跨任务快照与 RTT 锁边界（Phase 2）
 - 调整 `SEGGER_RTT_Conf.h`：`#define SEGGER_RTT_MAX_INTERRUPT_PRIORITY (0x50)`，与 FreeRTOS 临界区对齐（优先级 4 ISR 禁止访问 RTT，优先级 5~15 保留并发保护，不采用无保护 `NoLock`）。
@@ -141,15 +153,15 @@
 
 ## 4. 四阶段实施与验收计划
 
-### Phase 0：基础修正与实机性能基线（不改控制逻辑与 VOFA 架构）
-- Keil 工程 `<Define>` 统一增加 `HSE_VALUE=24000000`。
-- `FreeRTOSConfig.h` 扩展 `configTOTAL_HEAP_SIZE` 至 `49152`。
+### Phase 0：基础核查与实机性能基线（不改控制逻辑与 VOFA 架构）
+- 将 `tank_gimbal` 当前 Target 的 `HSE_VALUE` 预处理检查记入基线。若实施基线的相关编译配置有变更，按相同入口复核两处宏取值。
+- 核实当前 `configTOTAL_HEAP_SIZE`（`32768 B`）的运行期最低余量及新增任务所需空间，结合链接布局按需评审 FreeRTOS Heap 容量。
 - 建立 DWT 计时模块、`TaskPerformance` 监控、`PerformanceTask`（栈高水位 + Heap 余量）及 CAN 发送/反馈独立统计。
-- **保留原 VOFA 在 `ControlTask` 内运行**，实板采集完整“改前基线”数据（各任务实际周期、抖动、最大耗时、栈余量与 CAN 收发频次），并据此制定后续验收阈值。
+- **保留原 VOFA 在 `ControlTask` 内运行**，在基础功能验收完成的实施基线上采集完整的实板“改前基线”数据（各任务实际周期、抖动、最大耗时、栈余量与 CAN 收发频次），并据此制定后续验收阈值。
 
-### Phase 1：控制与三路 FDCAN 发送链路改造（不动 VOFA 架构）
+### Phase 1：控制与 FDCAN 发送链路改造（不动 VOFA 架构）
 - 移除三时隙轮询，改为 `ControlTask` 发布通知 + 跳过追赶保护 → `CAN_Send_Task` `ulTaskNotifyTake(pdTRUE, 2ms)`。
-- 实现 FDCAN1/2/3 独立发送调度：初始全轴统一 500 Hz，预留 Small Yaw 1000 Hz 开关。
+- 实现 `FDCAN1/2` 独立发送调度（`FDCAN3` 预留，若后续迁入摩擦轮再启用）：初始全轴统一 500 Hz，预留 Small Yaw 1000 Hz 开关。
 - 补齐 GM6020 / GM2006 / LK4005 统一命令超时检查（`50 ms`）与安全输出，记录 Tx 失败与 FIFO 满载计数。
 - **验收**：控制周期与发送延迟显著下降并可量化，电机不丢帧、拔掉控制源时各轴按预期进入安全态。
 
@@ -171,8 +183,9 @@
 
 | 改造项目 | 决策 | 实施阶段 | 说明 |
 | --- | --- | :---: | --- |
-| `HSE_VALUE=24000000` 全局统一 | 必须 | Phase 0 | 消除 24/25 MHz 编译单元差异 |
-| DWT 性能监测、栈余量与 CAN 收发统计 | 必须 | Phase 0 | 先立基线再优化，扩 Heap 至 48 KB |
+| `HSE_VALUE` 编译配置一致性 | 已核实 | Phase 0 | 当前 Target 两个编译单元均为 `(24000000UL)`，相关配置变更时复核 |
+| DWT 性能监测、栈余量与 CAN 收发统计 | 必须 | Phase 0 | 采集实施基线的改前实测数据 |
+| FreeRTOS Heap 容量评审 | 按需 | Phase 0 | 当前配置为 `32768 B`，容量调整依据待核实 |
 | 控制→CAN 任务通知、500 Hz 提频与超时保护 | 必须 | Phase 1 | 补齐 DJI/LK 超时安全输出，预留 Small Yaw 1 kHz |
 | VOFA 迁出至 `VofaTask + Snapshot<VofaFrame>` | 必须 | Phase 2 | RTT 锁调为 `0x50`，与 Phase 0 基线干净对比 |
 | NVIC 优先级分层（含 DMA 配对与 TIM23=6） | 必须 | Phase 2 | 优先级 4 ISR 须先通过零 RTOS API 静态审查 |

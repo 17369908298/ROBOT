@@ -131,12 +131,12 @@ M4 相对 M1 的静态差异为 Code +1,760 B、RO −20 B、RW 0 B、ZI +24 B�
 | 子系统 | 原 GIMBAL (F427) | 现 MC_02 (H723) | 说明 |
 | --- | --- | --- | --- |
 | DM 基座 / Pitch / Roll | CAN1 (`base` 3/2, `pitch` 5/4, `roll` 7/6) | **FDCAN1** (`PD0/PD1`, Classic 1 Mbps) | `J6006_2EC` / `J4310_2EC`（含 2EC 无符号输出编码器解码），3 时隙 3 ms 周期 |
-| Yaw (GM6020) + 拨盘 (LK4005) | CAN2 (`0x206`/`0x1fe`, `0x141`) | **FDCAN2** (`PB5/PB6`, Classic 1 Mbps) | `LK4005` 显式绑定 `HAL_Fdcan2` |
-| 摩擦轮 (3×GM2006) | CAN2 (`0x201..0x203`/`0x200`) | **FDCAN3** (`PD12/PD13`, Classic 1 Mbps) | `GM2006<3>` `reduction_ratio = 1.0`，独立总线发送 |
+| Yaw (GM6020) + 摩擦轮 (3×GM2006) + 拨盘 (LK4005) | CAN2 (`0x206`/`0x1fe`, `0x201..0x203`/`0x200`, `0x141`) | **FDCAN2** (`PB5/PB6`, Classic 1 Mbps) | 提交 `945b9e3` 将 3×`GM2006<3>`（`reduction_ratio = 1.0`）合回 `FDCAN2`，沿用 `GIMBAL` 3 时隙布局；`LK4005` 显式绑定 `HAL_Fdcan2` |
+| 预留总线 | — | **FDCAN3** (`PD12/PD13`, Classic 1 Mbps) | 预留暂未挂载电机 |
 | DT7 遥控器 | USART1 | **UART5** (`PC12/PD2`, 100k 9E2, DMA Normal) | `HAL_UARTEx_ReceiveToIdle_DMA` |
 | 主云台 IMU (HI12) | UART7 | **UART7** (`PE7/PE8`, 921600 8N1, DMA **Normal**) | `usart.c` 中 `hdma_uart7_rx` 由 Circular 改为 Normal 以匹配 `StartRx` 重装 |
 | 基座 IMU (HI12) | USART6 | **USART10** (`PE2/PE3`, 256000 8N1, DMA Normal) | `HAL_UARTEx_ReceiveToIdle_DMA` |
-| 双板通信 (CHASSIS↔GIMBAL) | USART3 (Circular RX DMA) | **USART1** (`PA9/PA10`, 115200 8N1, DMA **Circular** RX + TX) | `usart.c` 中 `hdma_usart1_rx` 改为 Circular 以匹配 `shared/boards_communication.cpp` 512 B 环形缓冲 |
+| 双板通信 (CHASSIS↔GIMBAL) | USART3 (Circular RX DMA) | **USART1** (`PA9/PA10`, 230400 8N1, DMA **Circular** RX + TX) | `usart.c` 配置为 `230400 8N1`（对齐 `CHASSIS` `USART6` 与协议规范），`hdma_usart1_rx` 设为 Circular 以匹配 `shared/boards_communication.cpp` 512 B 环形缓冲 |
 | VOFA 调试输出 | UART8 DMA | **SEGGER RTT 上行通道 1 (`"VOFA"`)** | `SEGGER_RTT_MODE_NO_BLOCK_SKIP` 非阻塞 JustFloat，不占用额外串口 |
 | 上位机 USB CDC | USB_OTG_FS (`hUsbDeviceFS`) | **USB_OTG_HS 嵌入式 FS PHY (`hUsbDeviceHS`)** | 接入 `Sentry_UsbRx` / `Sentry_UsbDisconnected`；`HAL_PCD_MspInit` 补齐 PA11/PA12 AF10、等待 `PWR_FLAG_USB33RDY`（20 ms 上限）并关闭 ULPI 时钟；保留 `MC02_ENABLE_USB_HOST_COMM` 宏开关（默认 `1`） |
 
@@ -166,6 +166,6 @@ M4 相对 M1 的静态差异为 Code +1,760 B、RO −20 B、RW 0 B、ZI +24 B�
 
 以下项目属于实机硬件验证，编译与主机单测不能替代：
 1. 独立上电烧录 `tank_gimbal.hex`，核对 `MX_USB_DEVICE_Init` 不再卡在 `USB_CoreInit` 且 PC 可正常枚举虚拟串口、收发上位机视觉/导航帧（如需排查可临时置 `MC02_ENABLE_USB_HOST_COMM=0`）。
-2. 分别确认 `FDCAN1`（DM base/pitch/roll）、`FDCAN2`（yaw 6020 + 拨盘 LK4005）、`FDCAN3`（3×摩擦轮 2006）实机反馈在线与控制方向正确（建议先失能电机核对 `sentry_data.*_fb`）。
+2. 分别确认 `FDCAN1`（DM base/pitch/roll）、`FDCAN2`（yaw 6020 + 3×摩擦轮 2006 + 拨盘 LK4005）实机反馈在线与控制方向正确（建议先失能电机核对 `sentry_data.*_fb`；`FDCAN3` 当前预留暂未挂载电机）。
 3. 核对 `UART5`（DT7）、`UART7`（主 IMU）、`USART10`（基座 IMU）、`USART1`（双板通信）DMA 接收无丢包/无 TEIF 错误，以及 J-Link RTT Viewer 通道 1（`"VOFA"`）JustFloat 波形输出正常。
 4. 实机检查各 RTOS 任务栈高水位与 1 kHz 控制周期抖动。

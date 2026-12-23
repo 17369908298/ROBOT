@@ -4,7 +4,7 @@
 namespace AppConfig::OnmiShooter
 {
 
-// 发射机构各模块的可调参数。拨盘角度用 deg、转速用 rpm；时间单位见字段后缀，raw 为驱动原始计数。
+// 高尔夫球发射机构各模块的可调参数。拨盘角度用 deg、转速用 rpm；时间单位见字段后缀，raw 为驱动原始计数。
 struct ShooterConfig
 {
     float dt_sec{0.001f}; // 发射控制周期，单位 s。

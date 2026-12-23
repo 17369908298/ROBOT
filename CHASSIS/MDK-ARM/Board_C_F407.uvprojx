@@ -745,6 +745,11 @@
               <FileType>8</FileType>
               <FilePath>..\RtosTask\remote_task.cpp</FilePath>
             </File>
+            <File>
+              <FileName>chassis_config.hpp</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\RtosTask\chassis_config.hpp</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
