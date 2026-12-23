@@ -1,0 +1,129 @@
+# CHASSIS 全向轮底盘功率辨识情景配置（方案 A：电机级 6 项模型）
+#
+# 约定：
+# - 下地情景（manual_guided）全部由遥控器人工控制速度，脚本仅作操作指引与元数据标签对照。
+# - 架空扫频（bench_sweep）可由 ScenarioPlayer::start_bench_sweep 自动输出受限电流。
+
+model:
+  name: motor_6term_poly
+  equation: "P_i = c0 + c1*I + c2*w_loss + c3*I*w + c4*I^2 + c5*w^2"
+  units:
+    current: A
+    speed: rotor_rad_per_s
+    power: W
+    temp: degC
+  defaults:
+    absolute_speed_loss: true
+    credit_regeneration: false
+    current_source: cmd
+    solver: huber
+    holdout_scenarios: [7]
+
+transport:
+  uplink: usb_cdc
+  target_rate_hz: 1000
+  frame_bytes_4_motors: 92
+  meter_link: uart8
+  meter_notes: "A 板 Power_ID 工程：USART1 (100000 9B EVEN) 接 DT7 遥控器，UART8 (115200 8N1) 接 12 B 裸三 float 功率计，CAN1 接 4xGM3508。"
+
+safety:
+  bench_max_current_a: 0.0  # <= 0 不施加额外软限流，仅保留电机原始 [-16384, 16384] 限幅
+  bench_max_rotor_speed_radps: 750.0
+  bench_max_output_speed_radps: 45.0
+  max_motor_temp_c: 70
+
+scenarios:
+  - id: 0
+    name: S0_StaticIdle
+    control: manual_guided
+    target_duration_s: 3
+    action: "底盘静止、零输出（或无指令使能静止）。"
+    decouples: "c0 静态损耗与串口功率计零偏校准。"
+
+  - id: 1
+    name: S1_FreeSpinSweep
+    control: auto_current_sweep_or_manual
+    target_duration_s: 20
+    action: "车体架空离地，单轮逐个正反转慢斜坡与扫频；也可用遥控器匀速低/中/高速正反转。"
+    decouples: "c2 |w| 库仑摩擦与 c5 w^2 粘性/铁损，校验正反转对称性。"
+
+  - id: 2
+    name: S2_LowSpeedCurrent
+    control: manual_guided_or_bench
+    target_duration_s: 15
+    action: "低速顶阻/限位条件下做短时正负电流脉冲（单次 <= 1.5 s，注意电机温度 < 70 ℃）。"
+    decouples: "c4 I^2 铜损与 c1 I 一次项（消除低速下与 I*w 的共线性）。"
+
+  - id: 3
+    name: S3_Linear0Deg
+    control: manual_guided
+    target_duration_s: 20
+    action: "遥控器 0° 正/反方向多档加减速往返 + 急刹，重复 3 组。"
+    decouples: "c3 I*w 机械功率项与正/负功率（驱动/制动）双象限特征。"
+
+  - id: 4
+    name: S4_Linear45Deg
+    control: manual_guided
+    target_duration_s: 20
+    action: "遥控器 45° 斜向往返（全向轮仅双轮主出力），重复 3 组。"
+    decouples: "检验单电机模型在非均载、单轮大电流工况下的泛化。"
+
+  - id: 5
+    name: S5_SpinSteps
+    control: manual_guided
+    target_duration_s: 20
+    action: "原地正反小陀螺低/中/高三档阶跃与换向，每档保持 2~3 s。"
+    decouples: "中高转速 + 中等电流区间的四轮同相摩擦/铜损特性。"
+
+  - id: 6
+    name: S6_CoupledMotion
+    control: manual_guided
+    target_duration_s: 30
+    action: "边走边转（小陀螺平移、圆弧、8 字、急变向），贴近真实赛场。"
+    decouples: "耦合工况与单轮交替驱动/制动检验。"
+
+  - id: 7
+    name: S7_HoldoutLoad
+    control: manual_guided
+    role: holdout_validation
+    target_duration_s: 20
+    action: "不参与训练：坡道匀速上/下坡或持续顶阻推力保持。"
+    decouples: "独立验证外载、稳态大电流与温漂场景下的预测误差。"
+
+bench_sweep_default:
+  repeats: 1
+  stages:
+    - { phase_id: 0, kind: rest,  duration_ms: 1500, start_a: 0.0,  end_a: 0.0,  motor_mask: -1 }
+    - { phase_id: 1, kind: ramp,  duration_ms: 1500, start_a: 0.0,  end_a: 0.8,  motor_mask: 0 }
+    - { phase_id: 2, kind: hold,  duration_ms: 1000, start_a: 0.8,  end_a: 0.8,  motor_mask: 0 }
+    - { phase_id: 3, kind: ramp,  duration_ms: 2000, start_a: 0.8,  end_a: -0.8, motor_mask: 0 }
+    - { phase_id: 4, kind: hold,  duration_ms: 1000, start_a: -0.8, end_a: -0.8, motor_mask: 0 }
+    - { phase_id: 5, kind: rest,  duration_ms: 1500, start_a: 0.0,  end_a: 0.0,  motor_mask: -1 }
+    - { phase_id: 6, kind: chirp, duration_ms: 4000, start_a: 0.0,  end_a: 1.0,  start_freq_hz: 0.3, end_freq_hz: 2.5, motor_mask: -1 }
+    - { phase_id: 7, kind: rest,  duration_ms: 1500, start_a: 0.0,  end_a: 0.0,  motor_mask: -1 }
+
+# 架空 4 轮速度环闭环多工况扫频（cmd_mode=3，总时长 54.0 s，输出轴转速 rpm，沿用轮速 PID 原始输出限幅）
+bench_speed_sweep_default:
+  repeats: 1
+  stages:
+    - { phase_id: 0,  kind: rest,  duration_ms: 2000, start_rpm: 0,    end_rpm: 0,    wheel_scale: [0, 0, 0, 0] }
+    - { phase_id: 1,  kind: hold,  duration_ms: 2000, start_rpm: 60,   end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 2,  kind: hold,  duration_ms: 2000, start_rpm: 150,  end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 3,  kind: hold,  duration_ms: 2000, start_rpm: 250,  end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 4,  kind: hold,  duration_ms: 2000, start_rpm: 350,  end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 5,  kind: ramp,  duration_ms: 3000, start_rpm: 350,  end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 6,  kind: hold,  duration_ms: 2000, start_rpm: -60,  end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 7,  kind: hold,  duration_ms: 2000, start_rpm: -150, end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 8,  kind: hold,  duration_ms: 2000, start_rpm: -250, end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 9,  kind: hold,  duration_ms: 2000, start_rpm: -350, end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 10, kind: ramp,  duration_ms: 3000, start_rpm: -350, end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 11, kind: rest,  duration_ms: 1500, start_rpm: 0,    end_rpm: 0,    wheel_scale: [0, 0, 0, 0] }
+    - { phase_id: 12, kind: ramp,  duration_ms: 4000, start_rpm: 0,    end_rpm: 400,  wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 13, kind: ramp,  duration_ms: 4000, start_rpm: 400,  end_rpm: -400, wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 14, kind: ramp,  duration_ms: 2000, start_rpm: -400, end_rpm: 0,    wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 15, kind: sine,  duration_ms: 4000, start_rpm: 0,    end_rpm: 300,  start_freq_hz: 0.5, wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 16, kind: chirp, duration_ms: 5000, start_rpm: 0,    end_rpm: 260,  start_freq_hz: 0.3, end_freq_hz: 2.0, wheel_scale: [1, 1, 1, 1] }
+    - { phase_id: 17, kind: hold,  duration_ms: 2500, start_rpm: 250,  end_rpm: 0,    wheel_scale: [1, -1, -1, 1] }
+    - { phase_id: 18, kind: hold,  duration_ms: 2500, start_rpm: 250,  end_rpm: 0,    wheel_scale: [1, 0, 0, -1] }
+    - { phase_id: 19, kind: hold,  duration_ms: 2500, start_rpm: 250,  end_rpm: 0,    wheel_scale: [0, 1, -1, 0] }
+    - { phase_id: 20, kind: rest,  duration_ms: 2000, start_rpm: 0,    end_rpm: 0,    wheel_scale: [0, 0, 0, 0] }
