@@ -70,6 +70,7 @@ void ShooterCtrl::Update()
         update_dial_recovery(in.dial, 0.0f, false, in.nowMs);
         reset_vis_state();
         heat_result_ = update_heat_control(false, 0.0f, in.left, in.right, in.referee, in.nowMs);
+        publish_health(left_online && right_online && third_online, dial_online, false, in.nowMs);
         if (friction_brake_needed)
         {
             publish_stop(in.left, in.right, in.third, in.dial);
@@ -103,6 +104,7 @@ void ShooterCtrl::Update()
         update_dial_ref(mode_, in.remote, dial_angle_deg, false, 0.0f, in.nowMs);
         update_dial_recovery(in.dial, 0.0f, false, in.nowMs);
         heat_result_ = update_heat_control(false, 0.0f, in.left, in.right, in.referee, in.nowMs);
+        publish_health(left_online && right_online && third_online, dial_online, false, in.nowMs);
         if (friction_brake_needed)
         {
             publish_stop(in.left, in.right, in.third, in.dial);
@@ -119,11 +121,22 @@ void ShooterCtrl::Update()
     heat_result_ =
         update_heat_control(true, requested_rate_hz, in.left, in.right, in.referee, in.nowMs);
     float allowed_rate_hz = requested_rate_hz;
+    bool heat_blocking = false;
     if (ShooterRuntime::shooter.heat.enabled)
     {
         allow_dial_fire = allow_dial_fire && heat_result_.allow_shoot;
         allowed_rate_hz = heat_result_.allowed_fire_rate;
+        heat_blocking = !heat_result_.allow_shoot;
     }
+
+    // 仅增加允许发弹量判断：收到有效发弹量且为 0 时禁止拨弹。
+    if (in.ammo.valid && Sentry::Time::fresh(in.ammo.timestamp, ShooterRuntime::shooter.heat.referee_timeout_ms) &&
+        in.ammo.ammo_17mm == 0U)
+    {
+        allow_dial_fire = false;
+    }
+
+    publish_health(left_online && right_online && third_online, dial_online, heat_blocking, in.nowMs);
 
     update_dial_ref(mode_, in.remote, dial_angle_deg, allow_dial_fire, allowed_rate_hz, in.nowMs);
 
@@ -726,6 +739,28 @@ void ShooterCtrl::publish_zero_control(const Sentry::MotorFeedback &dial)
     publish_dial_command(dial, 0, false);
 }
 
+/**
+ * @brief 发布本地发射机构健康快照到 sentry_data.shooter_health。
+ * @param fric_all_online 三个摩擦轮电机是否全部在线。
+ * @param dial_online 拨盘电机是否在线且角度反馈有限。
+ * @param heat_blocking 本地热量限频器当前是否阻止发射。
+ * @param now_ms 当前云台本地毫秒时间戳。
+ */
+void ShooterCtrl::publish_health(bool fric_all_online, bool dial_online, bool heat_blocking,
+                                 std::uint32_t now_ms) const
+{
+    Sentry::Decision::LocalShooterHealth health{};
+    health.fric_all_online = fric_all_online;
+    health.dial_online = dial_online;
+    health.dial_recovering = dial_recovery_state_ != OnmiDialRecoveryState::NORMAL;
+    health.heat_limiter_blocking = heat_blocking;
+    health.heat_limiter_valid = ShooterRuntime::shooter.heat.enabled && heat_result_.heat_limit > 0.0f;
+    health.est_heat = heat_result_.used_heat;
+    health.heat_limit = heat_result_.heat_limit;
+    health.timestamp = now_ms != 0U ? now_ms : UINT32_MAX;
+    sentry_data.shooter_health.publish(health);
+}
+
 void ShooterCtrl::reset_pids()
 {
     last_dial_fire_allowed_ = false;
@@ -749,6 +784,7 @@ ShooterCtrl::Inputs ShooterCtrl::readInputs()
                                             cfg::gimbal.vision.fire_gate.status_timeout_ms) &&
                         tracking.valid && tracking.ready;
     in.referee = sentry_data.referee.read();
+    in.ammo = sentry_data.shooter_ammo.read();
     in.left = sentry_data.fric_left_fb.read();
     in.right = sentry_data.fric_right_fb.read();
     in.third = sentry_data.fric_third_fb.read();

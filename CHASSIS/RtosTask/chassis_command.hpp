@@ -14,6 +14,13 @@ class ChassisCmd
     void Update(bool drive_initialized);
     void Stop();
 
+    /** @brief 查询遥控器与初始化是否已授权自动导航模式。 @return 允许自动导航时返回 true。 */
+    bool auto_authorized() const { return auto_authorized_; }
+    /** @brief 查询当前比赛/调试状态机是否允许执行上位机速度指令。 @return 允许导航时返回 true。 */
+    bool navigation_allowed() const { return match_task_.navigation_allowed(); }
+    /** @brief 获取兼容旧 A5 12 的任务状态。 @return 当前 TaskState。 */
+    Sentry::TaskState task_state() const { return match_task_.task_state(); }
+
   private:
     static constexpr float DT_SEC = 0.001f;
 
@@ -37,6 +44,7 @@ class ChassisCmd
     Sentry::MatchTaskFSM match_task_{};
     std::uint32_t match_started_ms_{};
     std::uint32_t task_changed_ms_{};
+    bool auto_authorized_{false}; /**< 遥控处于自动档且底盘驱动已完成初始化。 */
 
     void update_match_task(const Inputs &in, bool drive_ready, bool host_stopped);
     void apply_manual_command(const Sentry::RemoteData &remote, App::Chassis::ChassisMotionCommand &command);

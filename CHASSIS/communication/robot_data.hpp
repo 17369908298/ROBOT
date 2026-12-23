@@ -1,5 +1,7 @@
 #pragma once
 #include "main.h"
+#include "../../shared/decision/decision_types.hpp"
+#include "../../shared/decision/referee_canonical.hpp"
 #include "../../shared/sentry_fsm.hpp"
 #include <cstdint>
 #include <cstddef>
@@ -549,6 +551,8 @@ struct RobotState
     Snapshot<App::Chassis::GimbalYawJointFeedback> yaw_joint;
     Snapshot<App::Chassis::ChassisMotionCommand> motion_command;
     Snapshot<Sentry::RefereeData> referee;
+    Snapshot<Sentry::RefereeCanonical> referee_canonical; /**< 协议无关的规范裁判领域模型快照。 */
+    Snapshot<Sentry::Decision::ChassisDecisionBridge> decision_bridge; /**< 发送给云台的 20 B 决策桥接快照。 */
     Snapshot<RefereeMatchData> referee_match;
     Snapshot<TaskStatus> match_task;
     Snapshot<Sentry::RefereeRadarTarget> radar;
