@@ -39,17 +39,18 @@ struct HostStateUplinkFrame
     uint8_t task_state;
     uint16_t crc16;
 };
-/** @brief 云台 -> 上位机 10 B 纯语义状态帧（A5 13）Watch 镜像。 */
+/** @brief 云台 -> 上位机 11 B 纯语义状态帧（A5 13）Watch 镜像。 */
 struct HostSemanticUplinkFrame
 {
-    uint8_t header[2];          /**< 固定帧头 {0xA5, 0x13}。 */
+    uint8_t header[2];           /**< 固定帧头 {0xA5, 0x13}。 */
     uint8_t match_and_situation; /**< [7:4] MatchPhase | [3:0] SituationState。 */
-    uint8_t life_byte;          /**< [7:4] LifeState  | [3:0] LifeFlag。 */
-    uint8_t perf_byte;          /**< [7:4] MobilityPerf | [3:0] FirepowerPerf。 */
-    uint8_t pose_and_stance;    /**< [7:4] StanceState | bit3 nav_debug | bit2 nav_allowed | [1:0] pose_state。 */
-    uint8_t action_hints;       /**< 行动导向提示位（见 ActionHint）。 */
-    uint8_t zone_hint;          /**< [7:6] 逆风档 | [5:4] 己方占区数 | [3:2] 动作提示 | [1:0] 人数态势。 */
-    uint16_t crc16;             /**< CRC-16/MODBUS 校验码（覆盖偏移 0..7）。 */
+    uint8_t life_byte;           /**< [7:4] LifeState  | [3:0] LifeFlag。 */
+    uint8_t perf_byte;           /**< [7:4] MobilityPerf | [3:0] FirepowerPerf。 */
+    uint8_t pose_and_stance;     /**< [7:4] StanceState | bit3 nav_debug | bit2 nav_allowed | [1:0] pose_state。 */
+    uint8_t action_hints;        /**< 行动导向提示位（见 ActionHint）。 */
+    uint8_t zone_hint;           /**< [7:6] 逆风档 | [5:4] 己方占区数 | [3:2] 动作提示 | [1:0] 人数态势。 */
+    uint8_t hurt_info;           /**< [7:6] 受击序号低2位 | [5:4] 受击类型 | [3:0] 装甲板ID(0xF=无)。 */
+    uint16_t crc16;              /**< CRC-16/MODBUS 校验码（覆盖偏移 0..8）。 */
 };
 struct HostRadarWatchPayload
 {
@@ -110,7 +111,8 @@ static_assert(sizeof(HostMotionDownlinkFrame) == 16 && offsetof(HostMotionDownli
 static_assert(sizeof(HostPoseDownlinkFrame) == 5 && offsetof(HostPoseDownlinkFrame, crc16) == 3);
 static_assert(sizeof(HostVisionDownlinkFrame) == 29 && offsetof(HostVisionDownlinkFrame, crc16) == 27);
 static_assert(sizeof(HostStateUplinkFrame) == 6 && offsetof(HostStateUplinkFrame, crc16) == 4);
-static_assert(sizeof(HostSemanticUplinkFrame) == 10 && offsetof(HostSemanticUplinkFrame, crc16) == 8);
+static_assert(sizeof(HostSemanticUplinkFrame) == 11 && offsetof(HostSemanticUplinkFrame, hurt_info) == 8 &&
+              offsetof(HostSemanticUplinkFrame, crc16) == 9);
 static_assert(sizeof(HostRadarWatchPayload) == 16);
 static_assert(sizeof(HostNavigationUplinkFrame) == 48 && offsetof(HostNavigationUplinkFrame, radar) == 30 &&
               offsetof(HostNavigationUplinkFrame, crc16) == 46);
@@ -179,7 +181,11 @@ struct HostSemanticWatch
     bool nav_debug{false};           /**< 上行导航调试模式标志。 */
     uint8_t action_hints{0U};        /**< 上行行动提示位字节（见 ActionHint）。 */
     uint8_t zone_hint{0U};           /**< 上行场地与态势提示字节。 */
-    HostSemanticUplinkFrame frame{}; /**< 最近一次融合生成的 10 B A5 13 线上帧镜像。 */
+    uint8_t hurt_info{Sentry::Decision::HurtInfo::DEFAULT_NONE}; /**< 上行受击信息字节（0x0F=无）。 */
+    uint8_t hurt_armor_id{Sentry::Decision::HurtInfo::ARMOR_ID_NONE}; /**< 解包后的受击装甲板 ID（0x0F=无）。 */
+    uint8_t hurt_type{Sentry::Decision::HurtInfo::TYPE_NONE}; /**< 解包后的受击类型（0=无,1=弹丸,2=撞击）。 */
+    uint8_t hurt_seq{0U};            /**< 同步自底盘的受击事件序号低 8 位（断联时为 0）。 */
+    HostSemanticUplinkFrame frame{}; /**< 最近一次融合生成的 11 B A5 13 线上帧镜像。 */
     uint32_t tx_counts[2]{};         /**< A5 13 发送统计数组：[0]=已提交帧数，[1]=最大提交间隔(ms)。 */
 };
 

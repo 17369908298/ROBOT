@@ -53,7 +53,9 @@ uint32_t last_vis_a_tx = 0, last_vis_b_tx = 0, last_nav_tx = 0;
 uint32_t last_state_tx = 0;
 uint32_t last_semantic_tx = 0;
 uint8_t last_pose = UINT8_MAX, last_task = UINT8_MAX;
-uint8_t last_semantic_payload[6]{};
+constexpr size_t kSemanticPayloadSize =
+    offsetof(Sentry::Decision::HostSemanticFrame, crc16) - 2U;
+uint8_t last_semantic_payload[kSemanticPayloadSize]{};
 bool semantic_sent_once = false;
 constexpr bool kEnableLegacyA512 = true;
 Sentry::Decision::GimbalDecisionAggregator decision_aggregator{};
@@ -179,7 +181,7 @@ void Consume()
     }
 }
 /**
- * @brief 在 USB 上行发送前就地融合底盘语义摘要与云台/发射健康，发送 10 B 纯语义帧 A5 13。
+ * @brief 在 USB 上行发送前就地融合底盘语义摘要与云台/发射健康，发送 11 B 纯语义帧 A5 13。
  *
  * 载荷变化时立即发送；状态稳定时每 50 ms（20 Hz）发送一次保活。
  * @param now 当前云台本地毫秒时间戳。
@@ -234,6 +236,10 @@ bool SendSemanticState(uint32_t now)
     host_semantic_watch.pose_state = static_cast<uint8_t>(sem_frame.pose_and_stance & 0x03U);
     host_semantic_watch.action_hints = sem_frame.action_hints;
     host_semantic_watch.zone_hint = sem_frame.zone_hint;
+    host_semantic_watch.hurt_info = sem_frame.hurt_info;
+    host_semantic_watch.hurt_armor_id = Sentry::Decision::HurtInfoArmorId(sem_frame.hurt_info);
+    host_semantic_watch.hurt_type = Sentry::Decision::HurtInfoType(sem_frame.hurt_info);
+    host_semantic_watch.hurt_seq = chassis_link_ok ? bridge.hurt_seq : 0U;
     memcpy(&host_semantic_watch.frame, &sem_frame, sizeof(host_semantic_watch.frame));
     host_semantic_watch.tx_counts[0] = host_link_stats.tx_frames[4];
     host_semantic_watch.tx_counts[1] = host_link_stats.tx_max_interval_ms[4];

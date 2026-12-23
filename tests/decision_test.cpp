@@ -329,6 +329,68 @@ void TestMobilityAndFirepower()
           "chassis link lost -> UNKNOWN");
 }
 
+/** @brief 测试受击装甲板 ID、受击类型、连续命中序号滚动、超时清零与断联清零。 */
+void TestHurtInfoForwarding()
+{
+    ChassisDecisionEvaluator eval;
+    GimbalDecisionAggregator agg;
+    auto ref = MakeBasePlayingRef(1000U);
+    const auto ch = MakeHealthyChassis();
+    const auto sh = MakeHealthyShooter();
+    const GimbalHealth gh{};
+
+    // 无受击时 hurt_info 必须为 DEFAULT_NONE (0x0F)
+    auto b = eval.Update(1000U, ref, ch);
+    Check(b.hurt_info == HurtInfo::DEFAULT_NONE && b.hurt_seq == 0U, "initial hurt_info none");
+    auto f = agg.Fuse(1000U, true, b, sh, gh);
+    Check(f.hurt_info == HurtInfo::DEFAULT_NONE, "initial frame hurt_info none");
+
+    // 弹丸击打装甲板 2 (reason=0, seq=1)
+    ref.events.last_hurt_ts = 1100U;
+    ref.events.last_hurt_armor_id = 2U;
+    ref.events.last_hurt_reason = 0U;
+    ref.events.last_hurt_seq = 1U;
+    ref.vitals.timestamp = 1100U;
+    b = eval.Update(1100U, ref, ch);
+    Check(HurtInfoArmorId(b.hurt_info) == 2U &&
+              HurtInfoType(b.hurt_info) == HurtInfo::TYPE_PROJECTILE &&
+              HurtInfoSeq(b.hurt_info) == 1U && b.hurt_seq == 1U,
+          "projectile hit armor 2 packed");
+
+    // 连续击打同一块装甲板 2 (seq=2)：hurt_info 必须变化以触发即发
+    const uint8_t prev_hurt_info = b.hurt_info;
+    ref.events.last_hurt_ts = 1200U;
+    ref.events.last_hurt_seq = 2U;
+    ref.vitals.timestamp = 1200U;
+    b = eval.Update(1200U, ref, ch);
+    Check(b.hurt_info != prev_hurt_info && HurtInfoArmorId(b.hurt_info) == 2U &&
+              HurtInfoSeq(b.hurt_info) == 2U && b.hurt_seq == 2U,
+          "repeat hit increments hurt_info seq");
+
+    // 撞击装甲板 3 (reason=5, seq=3)
+    ref.events.last_hurt_ts = 1300U;
+    ref.events.last_hurt_armor_id = 3U;
+    ref.events.last_hurt_reason = 5U;
+    ref.events.last_hurt_seq = 3U;
+    ref.vitals.timestamp = 1300U;
+    b = eval.Update(1300U, ref, ch);
+    f = agg.Fuse(1300U, true, b, sh, gh);
+    Check(HurtInfoArmorId(f.hurt_info) == 3U &&
+              HurtInfoType(f.hurt_info) == HurtInfo::TYPE_COLLISION &&
+              HurtInfoSeq(f.hurt_info) == 3U,
+          "collision hit armor 3 forwarded to A5 13");
+
+    // 板间断联时 hurt_info 必须回退到 0x0F
+    const auto lost_f = agg.Fuse(1310U, false, b, sh, gh);
+    Check(lost_f.hurt_info == HurtInfo::DEFAULT_NONE, "chassis link lost clears hurt_info");
+
+    // 超过 1500 ms (1300 + 1500 = 2800) 后自动清除 hurt_info，但保留 hurt_seq
+    ref.vitals.timestamp = 2800U;
+    b = eval.Update(2800U, ref, ch);
+    Check(b.hurt_info == HurtInfo::DEFAULT_NONE && b.hurt_seq == 3U,
+          "hurt_info expires after 1500 ms");
+}
+
 /** @brief 测试局势评估优先级、zone_hint 位编码及 A5 13 帧 Golden CRC 向量。 */
 void TestSituationAndFrameCrc()
 {
@@ -352,7 +414,7 @@ void TestSituationAndFrameCrc()
     Check(b.situation_state() == SituationState::CRITICAL_DEFENSE, "ctrl diff -220 -> CRITICAL_DEFENSE");
     Check(((b.zone_hint >> 6U) & 0x03U) == 1U, "comeback tier 1");
 
-    // HostSemanticFrame 10 B MODBUS CRC 自检
+    // HostSemanticFrame 11 B MODBUS CRC 自检
     HostSemanticFrame f{};
     f.match_and_situation = PackNibbles(4U, 1U);
     f.life_byte = PackNibbles(1U, 0x03U);
@@ -360,12 +422,13 @@ void TestSituationAndFrameCrc()
     f.pose_and_stance = 0x04U;
     f.action_hints = 0x40U;
     f.zone_hint = 0x01U;
+    f.hurt_info = HurtInfo::DEFAULT_NONE;
     FinalizeHostSemanticFrame(f);
     const uint8_t *raw = reinterpret_cast<const uint8_t *>(&f);
     Check(raw[0] == 0xA5U && raw[1] == 0x13U, "A5 13 header");
-    const uint16_t check_crc = ComputeModbusCrc16(raw, 8U);
+    const uint16_t check_crc = ComputeModbusCrc16(raw, 9U);
     Check(f.crc16 == check_crc, "A5 13 CRC16 matches");
-    std::printf("SAMPLE_A513 (10 B):");
+    std::printf("SAMPLE_A513 (11 B):");
     for (size_t i = 0U; i < sizeof(f); ++i)
         std::printf(" %02X", raw[i]);
     std::printf("\n");
@@ -381,6 +444,7 @@ int main()
     TestMatchPhaseAndDebug();
     TestLifeHysteresisAndReviveWeakened();
     TestMobilityAndFirepower();
+    TestHurtInfoForwarding();
     TestSituationAndFrameCrc();
     if (failures != 0)
     {

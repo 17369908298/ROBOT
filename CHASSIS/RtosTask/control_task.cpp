@@ -56,6 +56,8 @@ extern "C" void control_task(void *)
             chassis_decision_watch.shooter_ref_flags = bridge.shooter_ref_flags;
             chassis_decision_watch.chassis_flags = bridge.chassis_flags;
             chassis_decision_watch.zone_hint = bridge.zone_hint;
+            chassis_decision_watch.hurt_info = bridge.hurt_info;
+            chassis_decision_watch.hurt_seq = bridge.hurt_seq;
             chassis_decision_watch.health = chassis_health;
             chassis_decision_watch.bridge = bridge;
             chassis_decision_watch.referee = referee_canonical;

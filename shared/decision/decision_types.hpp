@@ -1,6 +1,6 @@
 /**
  * @file decision_types.hpp
- * @brief 哨兵决策状态枚举、位标志、板间 20 B 桥接载荷与上位机 10 B 纯语义帧定义。
+ * @brief 哨兵决策状态枚举、位标志、板间 20 B 桥接载荷与上位机 11 B 纯语义帧定义。
  */
 
 #pragma once
@@ -115,10 +115,69 @@ inline constexpr uint8_t VISION_LOCKED = 1U << 5U;     /**< bit 5：视觉在线
 inline constexpr uint8_t CHASSIS_LINK_OK = 1U << 6U;   /**< bit 6：底盘到云台的板间链路正常；为 0 须停车。 */
 } // namespace ActionHint
 
+/** @brief 受击信息字节 hurt_info 位域定义与默认值。 */
+namespace HurtInfo
+{
+inline constexpr uint8_t ARMOR_ID_MASK = 0x0FU;        /**< [3:0] 受击装甲板 ID 掩码（0..14 有效）。 */
+inline constexpr uint8_t ARMOR_ID_NONE = 0x0FU;        /**< [3:0] 无近期受击或已过期哨兵值。 */
+inline constexpr uint8_t TYPE_SHIFT = 4U;              /**< [5:4] 受击类型左移位数。 */
+inline constexpr uint8_t TYPE_MASK = 0x03U;            /**< [5:4] 受击类型掩码。 */
+inline constexpr uint8_t TYPE_NONE = 0U;               /**< 0：无近期受击或已过期。 */
+inline constexpr uint8_t TYPE_PROJECTILE = 1U;         /**< 1：装甲板被弹丸攻击（0x0206 reason=0）。 */
+inline constexpr uint8_t TYPE_COLLISION = 2U;          /**< 2：装甲板受到撞击（0x0206 reason=5）。 */
+inline constexpr uint8_t SEQ_SHIFT = 6U;               /**< [7:6] 事件滚动序号左移位数。 */
+inline constexpr uint8_t SEQ_MASK = 0x03U;             /**< [7:6] 事件滚动序号掩码（0..3）。 */
+inline constexpr uint8_t DEFAULT_NONE = ARMOR_ID_NONE; /**< 无近期受击或断联时的默认字节值（0x0F）。 */
+} // namespace HurtInfo
+
 inline constexpr uint16_t kAmmoInvalid = 0xFFFFU;     /**< 允许发弹量无效哨兵值。 */
 inline constexpr uint8_t kHostSemanticHead0 = 0xA5U;  /**< A5 13 帧头第 0 字节。 */
 inline constexpr uint8_t kHostSemanticHead1 = 0x13U;  /**< A5 13 帧头第 1 字节。 */
 inline constexpr uint16_t kHostSemanticCrcPoly = 0xA001U; /**< A5 13 CRC-16/MODBUS 反射多项式。 */
+
+/**
+ * @brief 将受击序号低 2 位、受击类型与装甲板 ID 打包为 hurt_info 字节。
+ * @param seq 受击事件滚动序号（自动截取低 2 位写入 [7:6]）。
+ * @param type 受击类型 HurtInfo::TYPE_*（写入 [5:4]）。
+ * @param armor_id 受击装甲板 ID（0..14；无受击传 HurtInfo::ARMOR_ID_NONE，写入 [3:0]）。
+ * @return 打包后的 hurt_info 单字节值。
+ */
+constexpr uint8_t PackHurtInfo(uint8_t seq, uint8_t type, uint8_t armor_id)
+{
+    return static_cast<uint8_t>(((seq & HurtInfo::SEQ_MASK) << HurtInfo::SEQ_SHIFT) |
+                                ((type & HurtInfo::TYPE_MASK) << HurtInfo::TYPE_SHIFT) |
+                                (armor_id & HurtInfo::ARMOR_ID_MASK));
+}
+
+/**
+ * @brief 从 hurt_info 字节提取受击装甲板 ID。
+ * @param hurt_info 待解包的受击信息字节。
+ * @return 装甲板 ID（0..14），无近期受击时返回 HurtInfo::ARMOR_ID_NONE（0x0F）。
+ */
+constexpr uint8_t HurtInfoArmorId(uint8_t hurt_info)
+{
+    return static_cast<uint8_t>(hurt_info & HurtInfo::ARMOR_ID_MASK);
+}
+
+/**
+ * @brief 从 hurt_info 字节提取受击类型。
+ * @param hurt_info 待解包的受击信息字节。
+ * @return 受击类型（0=无，1=弹丸击打，2=撞击）。
+ */
+constexpr uint8_t HurtInfoType(uint8_t hurt_info)
+{
+    return static_cast<uint8_t>((hurt_info >> HurtInfo::TYPE_SHIFT) & HurtInfo::TYPE_MASK);
+}
+
+/**
+ * @brief 从 hurt_info 字节提取事件滚动序号低 2 位。
+ * @param hurt_info 待解包的受击信息字节。
+ * @return 滚动序号（0..3）。
+ */
+constexpr uint8_t HurtInfoSeq(uint8_t hurt_info)
+{
+    return static_cast<uint8_t>((hurt_info >> HurtInfo::SEQ_SHIFT) & HurtInfo::SEQ_MASK);
+}
 
 /**
  * @brief 将两个 4 bit 数值打包为一个字节。
@@ -163,9 +222,10 @@ struct ChassisDecisionBridge
     uint8_t life_byte{0U};            /**< [7:4] LifeState  | [3:0] LifeFlag。 */
     uint8_t mobility_and_stance{0U};  /**< [7:4] MobilityPerf | [3:0] StanceState。 */
     uint8_t chassis_flags{0U};        /**< 底盘导航许可、机动摘要及兼容旧任务位（见 ChassisBridgeFlag）。 */
-    uint8_t zone_hint{0U};            /**< [7:6] 逆风档 | [5:4] 己方占区数 | [3:2] 动作提示 | [1:0] 人数态势。 */
-    uint16_t reserved{0U};            /**< 保留字段，固定写 0（对齐 timestamp，预留 RMUC）。 */
-    uint32_t timestamp{0U};           /**< 底盘生成本快照的毫秒时间戳（非 0 表示有效）。 */
+    uint8_t zone_hint{0U};                     /**< [7:6] 逆风档 | [5:4] 己方占区数 | [3:2] 动作提示 | [1:0] 人数态势。 */
+    uint8_t hurt_info{HurtInfo::DEFAULT_NONE}; /**< [7:6] 受击序号低2位 | [5:4] 受击类型 | [3:0] 装甲板ID(0xF=无)。 */
+    uint8_t hurt_seq{0U};                      /**< 有效受击事件滚动序号低 8 位（每发生一次受击自增 1）。 */
+    uint32_t timestamp{0U};                    /**< 底盘生成本快照的毫秒时间戳（非 0 表示有效）。 */
 
     /** @brief 解包比赛阶段枚举。 @return 当前 MatchPhase。 */
     MatchPhase match_phase() const { return static_cast<MatchPhase>(HighNibble(match_and_situation)); }
@@ -206,29 +266,36 @@ struct ChassisDecisionBridge
 };
 
 /**
- * @brief 云台 -> 上位机 10 B 纯语义状态帧（A5 13）。
+ * @brief 云台 -> 上位机 11 B 纯语义状态帧（A5 13）。
  *
  * 帧内不包含任何原始裁判数值，供上位机行为树黑板直接消费。
  */
 struct HostSemanticFrame
 {
     uint8_t header[2]{kHostSemanticHead0, kHostSemanticHead1}; /**< 固定帧头 {0xA5, 0x13}。 */
-    uint8_t match_and_situation{0U}; /**< [7:4] MatchPhase | [3:0] SituationState。 */
-    uint8_t life_byte{0U};           /**< [7:4] LifeState  | [3:0] LifeFlag。 */
-    uint8_t perf_byte{0U};           /**< [7:4] MobilityPerf | [3:0] FirepowerPerf。 */
-    uint8_t pose_and_stance{0U};     /**< [7:4] StanceState | bit3 nav_debug | bit2 nav_allowed | [1:0] pose_state。 */
-    uint8_t action_hints{0U};        /**< 行动导向提示位（见 ActionHint）。 */
-    uint8_t zone_hint{0U};           /**< [7:6] 逆风档 | [5:4] 己方占区数 | [3:2] 动作提示 | [1:0] 人数态势。 */
-    uint16_t crc16{0U};              /**< CRC-16/MODBUS 校验码（覆盖偏移 0..7，小端序）。 */
+    uint8_t match_and_situation{0U};           /**< [7:4] MatchPhase | [3:0] SituationState。 */
+    uint8_t life_byte{0U};                     /**< [7:4] LifeState  | [3:0] LifeFlag。 */
+    uint8_t perf_byte{0U};                     /**< [7:4] MobilityPerf | [3:0] FirepowerPerf。 */
+    uint8_t pose_and_stance{0U};               /**< [7:4] StanceState | bit3 nav_debug | bit2 nav_allowed | [1:0] pose_state。 */
+    uint8_t action_hints{0U};                  /**< 行动导向提示位（见 ActionHint）。 */
+    uint8_t zone_hint{0U};                     /**< [7:6] 逆风档 | [5:4] 己方占区数 | [3:2] 动作提示 | [1:0] 人数态势。 */
+    uint8_t hurt_info{HurtInfo::DEFAULT_NONE}; /**< [7:6] 受击序号低2位 | [5:4] 受击类型 | [3:0] 装甲板ID(0xF=无)。 */
+    uint16_t crc16{0U};                        /**< CRC-16/MODBUS 校验码（覆盖偏移 0..8，小端序）。 */
 };
 #pragma pack(pop)
 
 static_assert(sizeof(ChassisDecisionBridge) == 20U, "ChassisDecisionBridge must be 20 bytes");
+static_assert(offsetof(ChassisDecisionBridge, hurt_info) == 14U,
+              "ChassisDecisionBridge hurt_info must be at offset 14");
+static_assert(offsetof(ChassisDecisionBridge, hurt_seq) == 15U,
+              "ChassisDecisionBridge hurt_seq must be at offset 15");
 static_assert(offsetof(ChassisDecisionBridge, timestamp) == 16U,
               "ChassisDecisionBridge timestamp must be at offset 16");
-static_assert(sizeof(HostSemanticFrame) == 10U, "HostSemanticFrame must be 10 bytes");
-static_assert(offsetof(HostSemanticFrame, crc16) == 8U,
-              "HostSemanticFrame crc16 must be at offset 8");
+static_assert(sizeof(HostSemanticFrame) == 11U, "HostSemanticFrame must be 11 bytes");
+static_assert(offsetof(HostSemanticFrame, hurt_info) == 8U,
+              "HostSemanticFrame hurt_info must be at offset 8");
+static_assert(offsetof(HostSemanticFrame, crc16) == 9U,
+              "HostSemanticFrame crc16 must be at offset 9");
 
 /** @brief 云台端发射机构消费的允许发弹量快照（由 A5 32 透明回填发布）。 */
 struct LocalShooterAmmo

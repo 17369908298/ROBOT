@@ -27,6 +27,8 @@ struct ChassisDecisionWatch
     uint8_t shooter_ref_flags{0U}; /**< 发射相关裁判标志位（见 ShooterRefFlag）。 */
     uint8_t chassis_flags{0U};     /**< 底盘桥接标志位（见 ChassisBridgeFlag）。 */
     uint8_t zone_hint{0U};         /**< 场地与态势提示字节（逆风档/占区数/动作提示/人数态势）。 */
+    uint8_t hurt_info{Sentry::Decision::HurtInfo::DEFAULT_NONE}; /**< 受击信息字节（序号低2位/受击类型/装甲板ID，0x0F=无）。 */
+    uint8_t hurt_seq{0U};          /**< 有效受击事件序号低 8 位。 */
     Sentry::Decision::ChassisHealthSnapshot health{}; /**< 输入状态机的底盘健康与授权快照。 */
     Sentry::Decision::ChassisDecisionBridge bridge{}; /**< 发往 MC_02 的 20 B A5 32 桥接载荷镜像。 */
     Sentry::RefereeCanonical referee{}; /**< 协议无关的完整裁判领域数据结构体。 */

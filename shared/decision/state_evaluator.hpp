@@ -74,7 +74,7 @@ class ChassisDecisionEvaluator
     bool buffer_low_latched_{false};                      /**< 底盘低缓冲能量滞回锁存标志。 */
 };
 
-/** @brief 云台侧纯语义聚合器：融合底盘桥接摘要与本地发射/云台健康生成 10 B A5 13 帧。 */
+/** @brief 云台侧纯语义聚合器：融合底盘桥接摘要与本地发射/云台健康生成 11 B A5 13 帧。 */
 class GimbalDecisionAggregator
 {
   public:
@@ -97,7 +97,7 @@ class GimbalDecisionAggregator
      * @param bridge 最近收到的底盘 20 B 桥接载荷。
      * @param shooter 本地发射机构健康快照。
      * @param gimbal 本地云台机构与视觉锁定快照。
-     * @return 已填好帧头与 MODBUS CRC16 的 10 B HostSemanticFrame。
+     * @return 已填好帧头与 MODBUS CRC16 的 11 B HostSemanticFrame。
      */
     HostSemanticFrame Fuse(uint32_t now_ms, bool chassis_link_ok,
                            const ChassisDecisionBridge &bridge,

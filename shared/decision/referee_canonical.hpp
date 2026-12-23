@@ -97,12 +97,15 @@ struct RefereeCanonical
     /** @brief 离散战斗与判罚事件记录（不参与周期链路超时判定）。 */
     struct CombatEvents
     {
-        uint32_t last_hurt_ts{0U};       /**< 最近一次装甲板受击或撞击事件的本地毫秒时间戳。 */
-        float last_shot_speed_mps{0.0f}; /**< 最近一次有效实测弹速，单位 m/s。 */
-        uint32_t last_shot_ts{0U};       /**< 最近一次有效射击事件的本地毫秒时间戳。 */
-        uint32_t yellow_card_ts{0U};     /**< 最近一次本机相关黄牌判罚的本地毫秒时间戳。 */
-        bool red_card_ejected{false};    /**< 是否收到针对本机的红牌或判负事件。 */
-    } events{};                          /**< 离散事件快照。 */
+        uint32_t last_hurt_ts{0U};         /**< 最近一次装甲板受击或撞击事件的本地毫秒时间戳。 */
+        uint8_t last_hurt_armor_id{0xFFU}; /**< 最近一次受击装甲板 ID（0..14；0xFF 表示无/未收到）。 */
+        uint8_t last_hurt_reason{0xFFU};   /**< 最近一次受击扣血原因（0=弹丸击打，5=撞击；0xFF 表示无/未收到）。 */
+        uint32_t last_hurt_seq{0U};        /**< 有效受击事件单调递增序号（区分连续命中同一装甲板）。 */
+        float last_shot_speed_mps{0.0f};   /**< 最近一次有效实测弹速，单位 m/s。 */
+        uint32_t last_shot_ts{0U};         /**< 最近一次有效射击事件的本地毫秒时间戳。 */
+        uint32_t yellow_card_ts{0U};       /**< 最近一次本机相关黄牌判罚的本地毫秒时间戳。 */
+        bool red_card_ejected{false};      /**< 是否收到针对本机的红牌或判负事件。 */
+    } events{};                            /**< 离散事件快照。 */
 
     /** @brief 战场全局血量、控制度与控制区局势摘要。 */
     struct FieldSituation

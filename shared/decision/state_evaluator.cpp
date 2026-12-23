@@ -491,7 +491,22 @@ ChassisDecisionBridge ChassisDecisionEvaluator::Update(uint32_t now_ms,
     }
     bridge.chassis_flags = cflags;
     bridge.zone_hint = zone_hint;
-    bridge.reserved = 0U;
+
+    const bool hurt_event_fresh =
+        TimestampFresh(now_ms, ref.events.last_hurt_ts, cfg_.under_fire_hold_ms);
+    if (hurt_event_fresh && ref.events.last_hurt_armor_id < HurtInfo::ARMOR_ID_NONE &&
+        (ref.events.last_hurt_reason == 0U || ref.events.last_hurt_reason == 5U))
+    {
+        const uint8_t hurt_type = (ref.events.last_hurt_reason == 0U) ? HurtInfo::TYPE_PROJECTILE
+                                                                      : HurtInfo::TYPE_COLLISION;
+        bridge.hurt_info = PackHurtInfo(static_cast<uint8_t>(ref.events.last_hurt_seq), hurt_type,
+                                        ref.events.last_hurt_armor_id);
+    }
+    else
+    {
+        bridge.hurt_info = HurtInfo::DEFAULT_NONE;
+    }
+    bridge.hurt_seq = static_cast<uint8_t>(ref.events.last_hurt_seq & 0xFFU);
     bridge.timestamp = now_ms != 0U ? now_ms : UINT32_MAX;
     return bridge;
 }
@@ -628,6 +643,7 @@ HostSemanticFrame GimbalDecisionAggregator::Fuse(uint32_t now_ms, bool chassis_l
             PackNibbles(static_cast<uint8_t>(StanceState::UNSUPPORTED), pose_bits);
         frame.action_hints = action_hints;
         frame.zone_hint = 0U;
+        frame.hurt_info = HurtInfo::DEFAULT_NONE;
     }
     else
     {
@@ -644,6 +660,7 @@ HostSemanticFrame GimbalDecisionAggregator::Fuse(uint32_t now_ms, bool chassis_l
             PackNibbles(static_cast<uint8_t>(bridge.stance_state()), pose_low);
         frame.action_hints = action_hints;
         frame.zone_hint = bridge.zone_hint;
+        frame.hurt_info = bridge.hurt_info;
     }
 
     FinalizeHostSemanticFrame(frame);

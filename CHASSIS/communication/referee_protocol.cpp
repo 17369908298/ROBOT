@@ -292,9 +292,15 @@ bool DecodeFrame(uint16_t cmd_id, const uint8_t *payload, uint16_t length, uint3
         if (length != sizeof(RawHurtData2026))
             return false;
         // 仅装甲板受击 (0) 和撞击 (5) 计入受击事件；忽略超功率/超热/离线等自身扣血。
+        const uint8_t armor_id = static_cast<uint8_t>(payload[0] & 0x0FU);
         const uint8_t reason = static_cast<uint8_t>((payload[0] >> 4U) & 0x0FU);
         if (reason == 0U || reason == 5U)
+        {
             canonical.events.last_hurt_ts = stamp;
+            canonical.events.last_hurt_armor_id = armor_id;
+            canonical.events.last_hurt_reason = reason;
+            ++canonical.events.last_hurt_seq;
+        }
         return true;
     }
     case kCmdShootData:

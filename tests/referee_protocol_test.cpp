@@ -170,13 +170,22 @@ void TestProtocol2026Decode()
     Check(DecodeFrame(0x0209U, p0209, 5U, 1350U, c, radar, radar_updated), "0x0209 clear");
     Check(!c.rfid.in_ally_supply, "0x0209 bit19 clear");
 
-    // 0x0206 (1 B): reason=1 (offline) ignored, reason=0 (armor) recorded
+    // 0x0206 (1 B): reason=1 (offline) ignored, reason=0 (armor=2) & reason=5 (collision=3) recorded
     uint8_t p0206[1] = {0x10U};
     Check(DecodeFrame(0x0206U, p0206, 1U, 1400U, c, radar, radar_updated), "0x0206 ok");
-    Check(c.events.last_hurt_ts == 0U, "0x0206 self-penalty ignored");
+    Check(c.events.last_hurt_ts == 0U && c.events.last_hurt_armor_id == 0xFFU &&
+              c.events.last_hurt_reason == 0xFFU && c.events.last_hurt_seq == 0U,
+          "0x0206 self-penalty ignored");
     p0206[0] = 0x02U;
     Check(DecodeFrame(0x0206U, p0206, 1U, 1450U, c, radar, radar_updated), "0x0206 armor ok");
-    Check(c.events.last_hurt_ts == 1450U, "0x0206 armor sets last_hurt_ts");
+    Check(c.events.last_hurt_ts == 1450U && c.events.last_hurt_armor_id == 2U &&
+              c.events.last_hurt_reason == 0U && c.events.last_hurt_seq == 1U,
+          "0x0206 armor sets ts/id/reason/seq");
+    p0206[0] = 0x53U;
+    Check(DecodeFrame(0x0206U, p0206, 1U, 1460U, c, radar, radar_updated), "0x0206 collision ok");
+    Check(c.events.last_hurt_ts == 1460U && c.events.last_hurt_armor_id == 3U &&
+              c.events.last_hurt_reason == 5U && c.events.last_hurt_seq == 2U,
+          "0x0206 collision sets ts/id/reason/seq");
 
     // 0x0207 (7 B): bullet speed
     uint8_t p0207[7]{};
